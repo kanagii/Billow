@@ -1,0 +1,146 @@
+@page "/welcome"
+@layout OnboardingLayout
+@attribute [Authorize]
+@inject SubscriptionService Subs
+@inject Supabase.Client Client
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+<PageTitle>Set up · Billow</PageTitle>
+
+@if (step == 1)
+{
+    <h1 class="text-3xl font-extrabold text-body">What are you subscribed to?</h1>
+    <p class="mt-2 text-muted">Tick everything you pay for. Next you'll add the price and date for each. It takes about a minute.</p>
+
+    @foreach (var group in ServiceCatalog.All.GroupBy(i => i.Category))
+    {
+        <h2 class="mb-2 mt-6 text-sm font-bold text-muted">@group.Key</h2>
+        <div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            @foreach (var item in group)
+            {
+                var added = AlreadyHas(item.Name);
+                var on = selected.Contains(item.Name);
+                <button type="button" class="@Tile(on, added)" disabled="@added" aria-pressed="@on" @onclick="() => Toggle(item.Name)">
+                    <span class="truncate">@item.Name</span>
+                    @if (added) { <span class="text-[11px] font-normal text-muted">Added</span> }
+                    else if (on) { <span class="text-brand" aria-hidden="true">✓</span> }
+                </button>
+            }
+        </div>
+    }
+
+    <button type="button" class="@(Tile(custom, false) + " mt-4 w-full")" aria-pressed="@custom" @onclick="() => custom = !custom">
+        <span>+ Something else (type the name)</span>
+        @if (custom) { <span class="text-brand" aria-hidden="true">✓</span> }
+    </button>
+
+    <div class="sticky bottom-0 -mx-4 mt-6 border-t border-line bg-canvas/95 px-4 py-3 backdrop-blur md:-mx-6 md:px-6">
+        <div class="flex items-center gap-2">
+            <button class="btn-ghost" @onclick="Skip">Skip for now</button>
+            <button class="btn-primary flex-1" disabled="@(Count == 0)" @onclick="Continue">@(Count == 0 ? "Pick at least one" : $"Continue with {Count}")</button>
+        </div>
+    </div>
+}
+else
+{
+    <button type="button" class="text-sm font-semibold text-brand" @onclick="() => step = 1">← Back</button>
+    <h1 class="mt-2 text-3xl font-extrabold text-body">Add the details</h1>
+    <p class="mt-2 text-muted">Price, how you pay, and the next charge date. Everything can be changed later.</p>
+
+    <div class="mt-4 space-y-3">
+        @foreach (var r in rows)
+        {
+            <ServiceRowEditor Row="r" Error="@(errors.GetValueOrDefault(r.Id))" OnRemove="() => Remove(r)" />
+        }
+    </div>
+
+    <div class="sticky bottom-0 -mx-4 mt-6 border-t border-line bg-canvas/95 px-4 py-3 backdrop-blur md:-mx-6 md:px-6">
+        @if (saveError is not null) { <p class="mb-2 rounded-xl bg-danger/10 px-3 py-2 text-sm text-body ring-1 ring-danger/40" role="alert">@saveError</p> }
+        <div class="flex items-center gap-2">
+            <button class="btn-ghost" @onclick="() => step = 1">Back</button>
+            <button class="btn-primary flex-1" disabled="@(busy || rows.Count == 0)" @onclick="Save">@(busy ? "Saving…" : $"Add {rows.Count} {(rows.Count == 1 ? "subscription" : "subscriptions")}")</button>
+        </div>
+    </div>
+}
+
+@code {
+    int step = 1;
+    bool custom, busy;
+    string? saveError;
+    readonly HashSet<string> selected = new(StringComparer.OrdinalIgnoreCase);
+    readonly List<OnboardingRow> rows = new();
+    readonly Dictionary<Guid, string> errors = new();
+
+    string UserId => Client.Auth.CurrentUser?.Id ?? "";
+    int Count => selected.Count + (custom ? 1 : 0);
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Subs.Loading || !Subs.Items.Any()) await Subs.LoadAsync();   // so services you already track show as "Added"
+    }
+
+    bool AlreadyHas(string name) => Subs.Items.Concat(Subs.Archived).Any(s => s.Name.Contains(name, StringComparison.OrdinalIgnoreCase));
+
+    static string Tile(bool on, bool added) =>
+        "flex items-center justify-between gap-2 rounded-xl px-3 py-3 text-left text-sm font-semibold ring-1 transition " +
+        (added ? "bg-canvas text-muted ring-line opacity-60"
+         : on ? "bg-tint text-body ring-action"
+              : "bg-surface text-body ring-line hover:bg-tint/60");
+
+    void Toggle(string name) { if (!selected.Remove(name)) selected.Add(name); }
+
+    // Keep rows the user already filled in when they go back and change the selection.
+    void Continue()
+    {
+        var today = DateTime.Today;
+        rows.RemoveAll(r => !r.IsCustom && !selected.Contains(r.Name));
+        foreach (var item in ServiceCatalog.All.Where(i => selected.Contains(i.Name)))
+            if (!rows.Any(r => !r.IsCustom && r.Name == item.Name)) rows.Add(OnboardingRow.From(item, today));
+        if (!custom) rows.RemoveAll(r => r.IsCustom);
+        else if (!rows.Any(r => r.IsCustom)) rows.Add(OnboardingRow.Custom(today));
+        errors.Clear(); saveError = null; step = 2;
+    }
+
+    void Remove(OnboardingRow r)
+    {
+        rows.Remove(r); errors.Remove(r.Id);
+        if (r.IsCustom) custom = false; else selected.Remove(r.Name);
+        if (rows.Count == 0) step = 1;
+    }
+
+    async Task Skip()
+    {
+        await Onboarding.MarkDoneAsync(JS, UserId);
+        Nav.NavigateTo("", replace: true);
+    }
+
+    async Task Save()
+    {
+        if (busy) return;
+        saveError = null; errors.Clear();
+        foreach (var r in rows) if (r.Validate(DateTime.Today) is { } msg) errors[r.Id] = msg;
+        if (errors.Count > 0) { saveError = $"Fix {errors.Count} {(errors.Count == 1 ? "item" : "items")} above to continue."; return; }
+
+        busy = true;
+        try
+        {
+            await Subs.AddManyAsync(rows.Select(ToSubscription));
+            await Onboarding.MarkDoneAsync(JS, UserId);
+            Nav.NavigateTo("", replace: true);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[setup] save failed: {ex.GetType().Name}: {ex.Message}");
+            saveError = "We couldn't save your subscriptions. Check your connection and try again.";
+        }
+        busy = false;
+    }
+
+    static Subscription ToSubscription(OnboardingRow r) => new()
+    {
+        Name = r.Name.Trim(), Category = r.Category, Amount = r.Amount ?? 0m, Currency = r.Currency, BillingCycle = r.Cycle,
+        PaymentMethod = r.PaymentMethod, BillingPhase = r.IsTrial ? "Trial" : "Paid", TrialEndDate = r.IsTrial ? r.Date.Date : null,
+        NextBillingDate = r.Date.Date, BillingAnchor = r.Date.Date, AutoRenew = true, UsageStatus = "Regular", Status = "Active"
+    };
+}

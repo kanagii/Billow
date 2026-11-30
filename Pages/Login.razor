@@ -1,0 +1,56 @@
+@page "/login"
+@layout AuthLayout
+@inject Supabase.Client Client
+@inject NavigationManager Nav
+
+<h1 class="font-display text-4xl font-extrabold tracking-tight text-body">Billow</h1>
+<p class="mt-2 text-body">Know every subscription. Never get surprised by a charge.</p>
+
+<div class="mt-8 space-y-4">
+    <div><label for="em">Email</label><input id="em" type="email" autocomplete="email" @bind="email" @bind:event="oninput" aria-invalid="@(error is not null)" /></div>
+    <div><label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password" @bind="password" @bind:event="oninput" @onkeyup="OnKey" aria-invalid="@(error is not null)" /></div>
+    @if (Deleted == "1" && error is null)
+    {
+        <p class="rounded-xl bg-success/10 px-3 py-2 text-sm text-body ring-1 ring-success/40" role="status">Your account and all its data have been deleted.</p>
+    }
+    @if (error is not null)
+    {
+        <p class="rounded-xl bg-danger/10 px-3 py-2 text-sm text-body ring-1 ring-danger/40" role="alert">
+            @error
+            @if (error == AuthMessages.BadCredentials) { <span class="mt-1 block text-xs text-muted">No account yet? <a class="font-semibold text-brand" href="register">Create one</a>.</span> }
+        </p>
+    }
+    <button class="btn-primary w-full" disabled="@busy" @onclick="SignIn">@(busy ? "Signing in…" : "Sign in")</button>
+    <p class="text-center text-sm text-body">New here? <a class="font-semibold text-brand" href="register">Create an account</a></p>
+</div>
+
+@code {
+    [SupplyParameterFromQuery] public string? Deleted { get; set; }
+    string email = "", password = "";
+    string? error;
+    bool busy;
+
+    async Task OnKey(KeyboardEventArgs e) { if (e.Key == "Enter") await SignIn(); }
+
+    async Task SignIn()
+    {
+        if (busy) return;
+        error = AuthMessages.Validate(email, password);
+        if (error is not null) return;
+
+        busy = true;
+        try
+        {
+            var session = await Client.Auth.SignIn(email.Trim(), password);
+            if (session?.User is null) { error = AuthMessages.BadCredentials; password = ""; }
+            else Nav.NavigateTo("", replace: true);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[auth] sign-in failed: {ex.GetType().Name}: {ex.Message}");   // raw detail goes to the browser console only
+            error = AuthMessages.From(ex);
+            password = "";
+        }
+        busy = false;
+    }
+}

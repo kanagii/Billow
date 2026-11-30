@@ -1,0 +1,48 @@
+@page "/alerts"
+@attribute [Authorize]
+@inherits SubPageBase
+@inject IJSRuntime JS
+
+<PageTitle>Alerts · Billow</PageTitle>
+<h1 class="mb-3 text-2xl font-extrabold text-body">Alerts</h1>
+
+<TrialAlerts />
+
+<section class="mt-6 rounded-2xl bg-surface p-4 ring-1 ring-line">
+    <h2 class="text-base font-extrabold text-body">This week</h2>
+    <p class="mt-1 text-sm text-body">
+        @if (weekCount == 0) { <span>No charges in the next 7 days.</span> }
+        else { <span><strong>@weekCount</strong> @(weekCount == 1 ? "charge" : "charges") totalling <strong>@Money.Format(weekTotal)</strong> in the next 7 days.</span> }
+    </p>
+</section>
+
+<h2 class="mb-2 mt-6 text-lg font-extrabold text-body">Upcoming renewals</h2>
+<UpcomingRenewals Days="60" Take="30" />
+
+<section class="mt-6 rounded-2xl bg-surface p-4 ring-1 ring-line">
+    <h2 class="text-base font-extrabold text-body">Browser reminders</h2>
+    <p class="mt-1 text-sm text-body">Get a notification when you open Billow and a trial ends within 3 days. Alerts also appear as banners in the app.</p>
+    <p class="mt-2 text-xs text-muted">Status: <strong>@permission</strong></p>
+    @if (permission is not "granted" and not "unsupported")
+    {
+        <button class="btn-primary btn-sm mt-3" @onclick="Enable">Turn on notifications</button>
+    }
+</section>
+
+@code {
+    string permission = "default";
+
+    int weekCount => Subs.Items.Count(s => s.IsActive && s.DaysUntilCharge <= 7);
+    decimal weekTotal => Subs.Items.Where(s => s.IsActive && s.DaysUntilCharge <= 7).Sum(s => Money.ToPhp(s.Amount, s.Currency));
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { permission = await JS.InvokeAsync<string>("billow.permission"); } catch { permission = "unsupported"; }
+    }
+
+    async Task Enable()
+    {
+        permission = await JS.InvokeAsync<string>("billow.requestNotifications");
+        if (permission == "granted") Toasts.Show("Notifications are on.", "ok", 3000);
+    }
+}

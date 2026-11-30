@@ -1,0 +1,29 @@
+@inherits SubPageBase
+
+@{
+    var list = Subs.Items.Where(s => s.IsActive && s.DaysUntilCharge <= Days).OrderBy(s => s.NextCharge).Take(Take).ToList();
+}
+@if (list.Count == 0)
+{
+    <p class="card text-sm text-muted">Nothing is due in the next @Days days.</p>
+}
+else
+{
+    <ul class="divide-y divide-line rounded-2xl bg-surface ring-1 ring-line">
+        @foreach (var s in list)
+        {
+            <li class="flex items-center justify-between gap-3 px-4 py-3">
+                <div class="min-w-0">
+                    <p class="truncate text-sm font-semibold text-body">@s.Name @if (s.IsFreeTrial) { <span class="chip-warning ml-1">Trial ends</span> }</p>
+                    <p class="text-xs text-muted">@s.NextCharge.ToString("ddd, MMM d") · @Money.When(s.DaysUntilCharge) · @s.PaymentMethod</p>
+                </div>
+                <p class="shrink-0 text-sm font-bold text-body">@Money.Format(s.Amount, s.Currency)</p>
+            </li>
+        }
+    </ul>
+}
+
+@code {
+    [Parameter] public int Days { get; set; } = 30;
+    [Parameter] public int Take { get; set; } = 20;
+}

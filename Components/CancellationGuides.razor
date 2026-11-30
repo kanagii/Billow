@@ -1,0 +1,61 @@
+@inherits SubPageBase
+
+@{
+    var saver = Subs.Items.Where(s => s.IsActive && s.UsageStatus != "Regular").OrderByDescending(s => Money.MonthlyPhp(s)).ToList();
+    var monthly = saver.Sum(Money.MonthlyPhp);
+    var mine = Subs.Items.Where(s => s.Status != "Ended").OrderBy(s => s.Name).ToList();
+}
+
+<section class="rounded-2xl bg-tint/50 p-4 ring-1 ring-tint">
+    <h2 class="text-lg font-extrabold text-body">Money-saver insights</h2>
+    @if (saver.Count == 0)
+    {
+        <p class="mt-1 text-sm text-muted">Nothing flagged. Mark a subscription as “Rarely Used” or “Unused” and it shows up here.</p>
+    }
+    else
+    {
+        <p class="mt-1 text-sm text-body">
+            You could save <strong>@Money.Format(monthly)</strong> a month (<strong>@Money.Format(monthly * 12)</strong> a year) by cancelling these:
+        </p>
+        <ul class="mt-3 space-y-2">
+            @foreach (var s in saver)
+            {
+                <li class="flex items-center justify-between rounded-xl bg-surface px-3 py-2.5 text-sm">
+                    <span><strong>@s.Name</strong> <span class="text-xs text-muted">· @s.UsageStatus</span></span>
+                    <span class="font-semibold">@Money.Format(Money.MonthlyPhp(s))/mo</span>
+                </li>
+            }
+        </ul>
+    }
+</section>
+
+<h2 class="mb-2 mt-6 text-lg font-extrabold text-body">Cancellation guides</h2>
+@if (mine.Count == 0)
+{
+    <p class="card text-sm text-muted">Add subscriptions to see tailored cancel steps. Popular services are below.</p>
+}
+@foreach (var s in mine)
+{
+    var g = GuideCatalog.For(s);
+    <details class="card mb-2">
+        <summary class="flex cursor-pointer items-center justify-between font-semibold text-body">@s.Name <span class="text-xs font-normal text-muted">@s.Status</span></summary>
+        <ol class="mt-3 list-decimal space-y-1.5 pl-5 text-sm text-body">
+            @foreach (var step in g.Steps) { <li>@step</li> }
+        </ol>
+        @if (!string.IsNullOrEmpty(g.Url)) { <a class="btn-primary btn-sm mt-3" href="@g.Url" target="_blank" rel="noopener noreferrer">Open cancellation page</a> }
+        @if (g.Note is not null) { <p class="mt-2 text-xs text-muted">@g.Note</p> }
+    </details>
+}
+
+<h2 class="mb-2 mt-6 text-lg font-extrabold text-body">Popular services</h2>
+@foreach (var g in GuideCatalog.All)
+{
+    <details class="card mb-2">
+        <summary class="cursor-pointer font-semibold text-body">@g.Service</summary>
+        <ol class="mt-3 list-decimal space-y-1.5 pl-5 text-sm text-body">
+            @foreach (var step in g.Steps) { <li>@step</li> }
+        </ol>
+        <a class="btn-ghost btn-sm mt-3" href="@g.Url" target="_blank" rel="noopener noreferrer">Open link</a>
+    </details>
+}
+<p class="mt-3 text-xs text-muted">@GuideCatalog.Disclaimer</p>

@@ -1,0 +1,74 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject SubscriptionService Subs
+@inject ToastService Toasts
+@inject IJSRuntime JS
+@inject NavigationManager Nav
+@inject Supabase.Client Client
+
+<div class="min-h-dvh bg-canvas">
+    <AppSidebar UrgentAlerts="UrgentCount" />
+
+    <div class="flex min-h-dvh min-w-0 flex-col lg:pl-64">
+        <header class="sticky top-0 z-20 bg-canvas/90 backdrop-blur">
+            <div class="mx-auto flex w-full max-w-[440px] items-center justify-between px-4 py-3 md:max-w-[1200px] md:px-6 lg:justify-end lg:py-4">
+                <a href="" class="font-display text-xl font-extrabold tracking-tight text-brand lg:hidden">Billow</a>
+                <div class="flex items-center gap-2">
+                    <a href="settings" class="btn-ghost btn-sm lg:hidden" aria-label="Settings"><NavIcon Name="settings" Class="h-4 w-4" /></a>
+                    <button class="btn-primary btn-sm" @onclick="() => Subs.OpenEditor()" aria-label="Add subscription">+ Add</button>
+                </div>
+            </div>
+        </header>
+
+        <main class="mx-auto w-full max-w-[440px] flex-1 px-4 pb-28 pt-2 md:max-w-[1200px] md:px-6 lg:pb-10">
+            @Body
+        </main>
+    </div>
+
+    <BottomNav UrgentAlerts="UrgentCount" />
+</div>
+
+<SubscriptionModal />
+<ToastHost />
+
+@code {
+    int UrgentCount => Subs.Items.Count(s => s.TrialUrgent);
+
+    protected override async Task OnInitializedAsync()
+    {
+        Subs.Changed += OnChanged;
+        await FxSettings.LoadAsync(JS);   // saved USD/PHP rate (defaults to 58)
+        await Subs.LoadAsync();
+        if (await MaybeStartOnboarding()) return;
+        await RunTrialAlerts();
+    }
+
+    void OnChanged() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Subs.Changed -= OnChanged;
+
+    // A brand-new user (no subscriptions at all, setup not done or skipped) lands on the welcome screen instead of an empty dashboard.
+    async Task<bool> MaybeStartOnboarding()
+    {
+        if (Subs.Error is not null || Subs.Items.Any() || Subs.Archived.Any()) return false;
+        if (Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0].Trim('/') != "") return false;   // only when opening the dashboard
+        var uid = Client.Auth.CurrentUser?.Id;
+        if (uid is null || await Onboarding.IsDoneAsync(JS, uid)) return false;
+        Nav.NavigateTo("welcome", replace: true);
+        return true;
+    }
+
+    // On every app open: toast + (if permitted) browser notification for trials ending in 3 days or less.
+    async Task RunTrialAlerts()
+    {
+        foreach (var t in Subs.Items.Where(s => s.TrialUrgent).OrderBy(s => s.DaysUntilCharge))
+        {
+            var d = t.DaysUntilCharge;
+            var msg = d <= 0 ? $"{t.Name} trial ends TODAY. You'll be charged {Money.Format(t.Amount, t.Currency)}."
+                    : d == 1 ? $"{t.Name} trial ends tomorrow. Cancel now to avoid {Money.Format(t.Amount, t.Currency)}."
+                    : $"{t.Name} trial ends in {d} days ({Money.Format(t.Amount, t.Currency)} after).";
+            Toasts.Show(msg, d <= 1 ? "danger" : "warn", 9000);
+            var tag = $"trial-{t.Id}-{DateTime.Today:yyyyMMdd}";
+            try { await JS.InvokeVoidAsync("billow.notify", "Free trial ending", msg, tag); } catch { }
+        }
+    }
+}

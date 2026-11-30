@@ -1,0 +1,204 @@
+@implements IDisposable
+@inject SubscriptionService Subs
+@inject ToastService Toasts
+
+@if (open && m is not null)
+{
+    var isNew = m.Id == Guid.Empty;
+    var approx = Money.ApproxPhp(m.Amount, m.Currency);
+    <div class="fixed inset-0 z-40 flex items-end justify-center bg-canvas/80 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-labelledby="sub-modal-title">
+        <div class="flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl bg-surface ring-1 ring-line sm:rounded-3xl">
+
+            @* Sticky header *@
+            <header class="flex shrink-0 items-center justify-between border-b border-line px-5 py-4">
+                <h2 id="sub-modal-title" class="text-xl font-extrabold text-body">@(isNew ? "Add subscription" : "Edit subscription")</h2>
+                <button class="btn-ghost btn-sm" @onclick="Close" aria-label="Close">✕</button>
+            </header>
+
+            @* Scrollable body *@
+            <div class="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-4">
+                <section class="space-y-3">
+                    <div>
+                        <label for="n">Service name</label>
+                        <input id="n" @bind="m.Name" @bind:event="oninput" maxlength="80" placeholder="Netflix, gym, mobile plan…" aria-invalid="@(errors.ContainsKey("name"))" />
+                        @Err("name")
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div><label for="c">Category</label><select id="c" @bind="m.Category">@foreach (var o in Options.Categories) { <option>@o</option> }</select></div>
+                        <div><label for="p">Paid with</label><select id="p" @bind="m.PaymentMethod">@foreach (var o in Options.Payments) { <option>@o</option> }</select></div>
+                    </div>
+                </section>
+
+                <section class="space-y-3">
+                    <h3 class="text-sm font-bold text-muted">Billing</h3>
+                    <div class="grid grid-cols-3 gap-3">
+                        <div><label for="a">@(m.IsFreeTrial ? "Price after trial" : "Amount")</label><input id="a" type="number" step="0.01" min="0" inputmode="decimal" @bind="m.Amount" aria-invalid="@(errors.ContainsKey("amount"))" /></div>
+                        <div><label for="cu">Currency</label><select id="cu" @bind="m.Currency">@foreach (var o in Options.Currencies) { <option>@o</option> }</select></div>
+                        <div><label for="b">Billed</label><select id="b" @bind="m.BillingCycle">@foreach (var o in Options.Cycles) { <option>@o</option> }</select></div>
+                    </div>
+                    @Err("amount")
+                    @if (approx is not null)
+                    {
+                        <p class="text-xs text-muted">@approx at ₱@Finance.UsdPhpRate.ToString("0.00") per US$1 (approximate).</p>
+                    }
+
+                    <div>
+                        <span class="mb-1 block text-xs font-semibold text-body">Billing phase</span>
+                        <div class="grid grid-cols-2 gap-2" role="group" aria-label="Billing phase">
+                            <button type="button" class="@Seg(!m.IsFreeTrial)" aria-pressed="@(!m.IsFreeTrial)" @onclick='() => SetPhase("Paid")'>Paid</button>
+                            <button type="button" class="@Seg(m.IsFreeTrial)" aria-pressed="@m.IsFreeTrial" @onclick='() => SetPhase("Trial")'>Free trial</button>
+                        </div>
+                    </div>
+
+                    @if (m.IsFreeTrial)
+                    {
+                        <div>
+                            <label for="te">Trial ends (first paid charge)</label>
+                            <input id="te" type="date" @bind="trialEnd" aria-invalid="@(errors.ContainsKey("trial"))" />
+                            <div class="mt-2 flex gap-2">
+                                @foreach (var d in new[] { 7, 14, 30 })
+                                {
+                                    <button type="button" class="btn-ghost btn-sm" @onclick="() => trialEnd = DateTime.Today.AddDays(d)">@d days</button>
+                                }
+                            </div>
+                            @Err("trial")
+                        </div>
+                    }
+                    else
+                    {
+                        <div><label for="nb">Next billing date</label><input id="nb" type="date" @bind="m.NextBillingDate" /></div>
+                    }
+
+                    <label class="flex cursor-pointer items-start gap-3 rounded-xl bg-canvas p-3 ring-1 ring-line">
+                        <input type="checkbox" class="mt-0.5" @bind="m.AutoRenew" />
+                        <span>
+                            <span class="block text-sm font-semibold text-body">Renews automatically</span>
+                            <span class="block text-xs font-normal text-muted">
+                                @(m.AutoRenew ? (m.IsFreeTrial ? "You'll be charged when the trial ends unless you cancel." : "You'll be charged each cycle.")
+                                              : "Turning this off doesn't end access today. You usually keep it until the paid period runs out.")
+                            </span>
+                        </span>
+                    </label>
+                </section>
+
+                <section class="space-y-3">
+                    <h3 class="text-sm font-bold text-muted">Status and usage</h3>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div><label for="s">Status</label><select id="s" @bind="m.Status">@foreach (var o in Options.Statuses) { <option>@o</option> }</select></div>
+                        <div><label for="u">How often do you use it?</label><select id="u" @bind="m.UsageStatus">@foreach (var o in Options.Usages) { <option>@o</option> }</select></div>
+                    </div>
+                </section>
+
+                <section class="space-y-3">
+                    <h3 class="text-sm font-bold text-muted">How to cancel (optional)</h3>
+                    <div>
+                        <label for="cl">Cancellation link</label>
+                        <input id="cl" type="url" inputmode="url" @bind="m.CancelUrl" placeholder="https://…" aria-invalid="@(errors.ContainsKey("url"))" />
+                        @Err("url")
+                    </div>
+                    <div>
+                        <label for="cg">Cancellation steps or notes (one step per line)</label>
+                        <textarea id="cg" rows="3" @bind="m.CancelGuide"></textarea>
+                        <p class="mt-1 text-xs text-muted">Leave both blank to use Billow's built-in steps when it knows the service.</p>
+                    </div>
+                </section>
+            </div>
+
+            @* Sticky footer: Save is always visible *@
+            <footer class="shrink-0 border-t border-line bg-surface px-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3">
+                @if (saveError is not null) { <p class="mb-2 rounded-xl bg-danger/10 px-3 py-2 text-sm text-body ring-1 ring-danger/40" role="alert">@saveError</p> }
+                <div class="flex gap-2">
+                    <button class="btn-ghost flex-1" @onclick="Close">Cancel</button>
+                    <button class="btn-primary flex-1" disabled="@busy" @onclick="Save">@(busy ? "Saving…" : "Save")</button>
+                </div>
+            </footer>
+        </div>
+    </div>
+}
+
+@code {
+    bool open, busy;
+    string? saveError;
+    Subscription? m;
+    DateTime trialEnd = DateTime.Today.AddDays(7);
+    DateTime originalDue;
+    readonly Dictionary<string, string> errors = new();
+
+    protected override void OnInitialized() => Subs.EditorRequested += Open;
+    public void Dispose() => Subs.EditorRequested -= Open;
+
+    // Copy so Cancel discards edits and nothing changes until Save succeeds.
+    void Open(Subscription? existing)
+    {
+        m = existing is null ? new Subscription() : new Subscription
+        {
+            Id = existing.Id, UserId = existing.UserId, Name = existing.Name, Category = existing.Category, Amount = existing.Amount,
+            Currency = existing.Currency, BillingCycle = existing.BillingCycle, NextBillingDate = existing.NextBillingDate,
+            BillingPhase = existing.BillingPhase, TrialEndDate = existing.TrialEndDate, AutoRenew = existing.AutoRenew,
+            BillingAnchor = existing.BillingAnchor, PaymentMethod = existing.PaymentMethod, UsageStatus = existing.UsageStatus,
+            CancelUrl = existing.CancelUrl, CancelGuide = existing.CancelGuide, Status = existing.Status
+        };
+        if (existing is { IsFreeTrial: false }) m.NextBillingDate = existing.NextCharge; // show the rolled-forward date
+        trialEnd = m.TrialEndDate ?? DateTime.Today.AddDays(7);
+        originalDue = (m.IsFreeTrial ? trialEnd : m.NextBillingDate).Date;
+        errors.Clear(); saveError = null; busy = false; open = true;
+        InvokeAsync(StateHasChanged);
+    }
+
+    void Close() => open = false;
+
+    void SetPhase(string phase)
+    {
+        if (m is null || m.BillingPhase == phase) return;
+        if (phase == "Paid") m.NextBillingDate = trialEnd;                       // trial converts: first paid charge
+        else trialEnd = m.NextBillingDate.Date >= DateTime.Today ? m.NextBillingDate.Date : DateTime.Today.AddDays(7);
+        m.BillingPhase = phase;
+    }
+
+    RenderFragment Err(string key) => errors.TryGetValue(key, out var msg)
+        ? @<p class="mt-1 text-xs font-semibold text-body"><span class="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-danger"></span>@msg</p>
+        : @<text></text>;
+
+    static string Seg(bool on) => "rounded-xl px-3 py-2.5 text-sm font-semibold ring-1 " +
+        (on ? "bg-action text-onaction ring-action" : "bg-surface text-body ring-line");
+
+    bool Validate()
+    {
+        errors.Clear();
+        if (m is null) return false;
+        if (string.IsNullOrWhiteSpace(m.Name)) errors["name"] = "Enter the service name.";
+        if (m.Amount < 0) errors["amount"] = "Amount can't be negative.";
+        if (m.Amount > 99_999_999m) errors["amount"] = "That amount is too large.";
+        if (m.IsFreeTrial && trialEnd == default) errors["trial"] = "Choose when the trial ends.";
+        if (!string.IsNullOrWhiteSpace(m.CancelUrl) &&
+            !(Uri.TryCreate(m.CancelUrl.Trim(), UriKind.Absolute, out var u) && (u.Scheme == Uri.UriSchemeHttp || u.Scheme == Uri.UriSchemeHttps)))
+            errors["url"] = "Use a full link starting with https://";
+        return errors.Count == 0;
+    }
+
+    async Task Save()
+    {
+        if (m is null || busy) return;
+        saveError = null;
+        if (!Validate()) return;
+
+        m.Name = m.Name.Trim();
+        m.CancelUrl = string.IsNullOrWhiteSpace(m.CancelUrl) ? null : m.CancelUrl.Trim();
+        m.CancelGuide = string.IsNullOrWhiteSpace(m.CancelGuide) ? null : m.CancelGuide.Trim();
+        m.TrialEndDate = m.IsFreeTrial ? trialEnd.Date : null;
+
+        // Re-anchor the billing schedule only when the user changed the date (keeps month-end days like the 31st intact).
+        var due = (m.IsFreeTrial ? trialEnd : m.NextBillingDate).Date;
+        if (m.Id == Guid.Empty || due != originalDue) m.BillingAnchor = due;
+
+        busy = true;
+        try
+        {
+            await Subs.SaveAsync(m);
+            Toasts.Show($"{m.Name} saved.", "ok", 3000);
+            open = false;
+        }
+        catch (Exception ex) { saveError = "Couldn't save: " + ex.Message; }
+        busy = false;
+    }
+}

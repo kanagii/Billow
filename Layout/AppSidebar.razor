@@ -1,0 +1,17 @@
+@* Desktop navigation (lg and up). Hidden on smaller screens, where BottomNav is used. *@
+<aside class="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-line bg-surface px-4 py-6 lg:flex">
+    <a href="" class="px-3 font-display text-2xl font-extrabold tracking-tight text-brand">Billow</a>
+    <nav class="mt-8 flex flex-col gap-1" aria-label="Main">
+        <NavItem Href="" Match="NavLinkMatch.All" Label="Dashboard" Icon="dashboard" />
+        <NavItem Href="subscriptions" Label="Subscriptions" Icon="subscriptions" />
+        <NavItem Href="alerts" Label="Alerts" Icon="alerts" Badge="UrgentAlerts" />
+        <NavItem Href="savings" Label="Savings" Icon="savings" />
+    </nav>
+    <nav class="mt-auto border-t border-line pt-3" aria-label="Account">
+        <NavItem Href="settings" Label="Settings" Icon="settings" />
+    </nav>
+</aside>
+
+@code {
+    [Parameter] public int UrgentAlerts { get; set; }
+}

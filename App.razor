@@ -1,0 +1,17 @@
+<CascadingAuthenticationState>
+    <Router AppAssembly="typeof(App).Assembly">
+        <Found Context="routeData">
+            <AuthorizeRouteView RouteData="routeData" DefaultLayout="typeof(MainLayout)">
+                <NotAuthorized><RedirectToLogin /></NotAuthorized>
+                <Authorizing>
+                    <div class="grid min-h-screen place-items-center text-sm text-muted">Loading Billow…</div>
+                </Authorizing>
+            </AuthorizeRouteView>
+        </Found>
+        <NotFound>
+            <LayoutView Layout="typeof(MainLayout)">
+                <p class="card">That page doesn't exist. <a class="font-semibold text-brand" href="">Back to dashboard</a></p>
+            </LayoutView>
+        </NotFound>
+    </Router>
+</CascadingAuthenticationState>

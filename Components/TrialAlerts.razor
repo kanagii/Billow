@@ -1,0 +1,44 @@
+@inherits SubPageBase
+@inject IJSRuntime JS
+
+@{
+    var trials = Subs.Items.Where(s => s.IsActive && s.IsFreeTrial && (!UrgentOnly || s.DaysUntilCharge <= 3))
+                           .OrderBy(s => s.DaysUntilCharge).ToList();
+}
+
+@if (trials.Count == 0)
+{
+    if (!UrgentOnly) { <p class="card text-sm text-muted">No active free trials. When you add one, it appears here with a countdown.</p> }
+}
+else
+{
+    <div class="space-y-3">
+        @foreach (var t in trials)
+        {
+            var d = t.DaysUntilCharge;
+            var (box, head) = d <= 1 ? ("bg-danger/15 ring-2 ring-danger", "Urgent") : d <= 3 ? ("bg-warning/15 ring-2 ring-warning", "Ending soon") : ("bg-info/10 ring-1 ring-info/40", "Trial running");
+            <div class="@($"rounded-2xl p-4 {box}")" role="alert">
+                <div class="flex items-start justify-between gap-3">
+                    <div>
+                        <p class="text-xs font-bold text-muted">@head</p>
+                        <h3 class="text-lg font-extrabold">@t.Name</h3>
+                        <p class="mt-0.5 text-sm">
+                            @(d <= 0 ? "Converts to paid today." : d == 1 ? "Converts to paid tomorrow." : $"Converts to paid in {d} days.")
+                            You'll be charged <strong>@Money.Format(t.Amount, t.Currency)</strong> via @t.PaymentMethod.
+                        </p>
+                    </div>
+                    <p class="font-display text-4xl font-extrabold leading-none">@Math.Max(d, 0)<span class="block text-xs font-semibold">@(d == 1 ? "day" : "days")</span></p>
+                </div>
+                <div class="mt-3 flex flex-wrap gap-2">
+                    <a class="btn-ghost btn-sm" href="savings">How to cancel</a>
+                    <button class="btn-ghost btn-sm" @onclick='() => Subs.SetStatusAsync(t, "Ended")'>I cancelled it</button>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    /// <summary>Dashboard banner mode: only trials with 3 days or less left.</summary>
+    [Parameter] public bool UrgentOnly { get; set; }
+}

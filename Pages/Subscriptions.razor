@@ -1,0 +1,105 @@
+@page "/subscriptions"
+@attribute [Authorize]
+@inherits SubPageBase
+
+<PageTitle>Subscriptions · Billow</PageTitle>
+
+<div class="flex items-center justify-between gap-3">
+    <h1 class="text-2xl font-extrabold text-body">Subscriptions</h1>
+    <div class="inline-flex rounded-xl bg-surface p-1 ring-1 ring-line" role="tablist" aria-label="View">
+        <button role="tab" aria-selected="@(!showArchived)" class="@Tab(!showArchived)" @onclick="() => showArchived = false">Current</button>
+        <button role="tab" aria-selected="@showArchived" class="@Tab(showArchived)" @onclick="() => showArchived = true">Archived (@Subs.Archived.Count)</button>
+    </div>
+</div>
+
+@if (Subs.Loading && !Subs.Items.Any() && !Subs.Archived.Any())
+{
+    <p class="py-10 text-center text-sm text-muted">Loading your subscriptions…</p>
+}
+else if (showArchived)
+{
+    <p class="mt-3 text-sm text-muted">Archived subscriptions are hidden from your totals and alerts. Restore one to bring it back.</p>
+    <div class="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        @foreach (var s in Subs.Archived) { <SubscriptionCard Sub="s" ShowActions="true" Archived="true" /> }
+    </div>
+    @if (!Subs.Archived.Any()) { <p class="card mt-4 text-center text-sm text-muted">Nothing archived.</p> }
+}
+else
+{
+    <div class="mt-4 grid gap-3 md:grid-cols-4">
+        <div class="md:col-span-2">
+            <label for="q" class="sr-only">Search</label>
+            <input id="q" type="search" placeholder="Search by name" @bind="search" @bind:event="oninput" />
+        </div>
+        <div><label for="pm" class="sr-only">Payment method</label>
+            <select id="pm" @bind="payment">
+                <option value="">All payment methods</option>
+                @foreach (var o in Options.Payments) { <option value="@o">@o</option> }
+            </select></div>
+        <div><label for="so" class="sr-only">Sort by</label>
+            <select id="so" @bind="sort">
+                <option value="next">Sort: next charge</option>
+                <option value="name">Sort: name A to Z</option>
+                <option value="cost">Sort: highest monthly cost</option>
+                <option value="recent">Sort: recently added</option>
+            </select></div>
+    </div>
+
+    <div class="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:px-0">
+        @foreach (var st in new[] { "All", "Active", "Paused", "Ended" })
+        {
+            <button class="@Chip(status == st)" @onclick="() => status = st">@st</button>
+        }
+        <span class="mx-1 w-px shrink-0 bg-line" aria-hidden="true"></span>
+        @foreach (var ph in new[] { "Any phase", "Trial", "Paid" })
+        {
+            <button class="@Chip(phase == ph)" @onclick="() => phase = ph">@ph</button>
+        }
+    </div>
+
+    <p class="mt-3 text-xs text-muted">@Items.Count of @Subs.Items.Count subscriptions</p>
+
+    <div class="mt-2 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        @foreach (var s in Items) { <SubscriptionCard Sub="s" ShowActions="true" /> }
+    </div>
+
+    @if (!Items.Any())
+    {
+        <div class="card mt-2 text-center text-sm text-muted">
+            @if (Subs.Items.Any()) { <span>No subscriptions match these filters.</span> }
+            else { <span>No subscriptions yet.</span> }
+            <button class="btn-primary btn-sm ml-2" @onclick="() => Subs.OpenEditor()">Add subscription</button>
+            @if (!Subs.Items.Any()) { <a class="btn-ghost btn-sm ml-1" href="welcome">Choose from popular services</a> }
+        </div>
+    }
+}
+
+@code {
+    string search = "", payment = "", status = "All", phase = "Any phase", sort = "next";
+    bool showArchived;
+
+    List<Subscription> Items
+    {
+        get
+        {
+            IEnumerable<Subscription> q = Subs.Items;
+            if (status != "All") q = q.Where(s => s.Status == status);
+            if (phase != "Any phase") q = q.Where(s => s.BillingPhase == phase);
+            if (payment != "") q = q.Where(s => s.PaymentMethod == payment);
+            if (!string.IsNullOrWhiteSpace(search)) q = q.Where(s => s.Name.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase));
+            q = sort switch
+            {
+                "name" => q.OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase),
+                "cost" => q.OrderByDescending(s => Money.MonthlyPhp(s)).ThenBy(s => s.Name, StringComparer.OrdinalIgnoreCase),
+                "recent" => q.OrderByDescending(s => s.CreatedAt),
+                // Active first, then by next expected charge
+                _ => q.OrderBy(s => s.Status == "Active" ? 0 : s.Status == "Paused" ? 1 : 2).ThenBy(s => s.NextCharge)
+            };
+            return q.ToList();
+        }
+    }
+
+    static string Chip(bool on) => "whitespace-nowrap rounded-full px-3.5 py-2 text-xs font-semibold ring-1 " +
+        (on ? "bg-action text-onaction ring-action" : "bg-surface text-body ring-line");
+    static string Tab(bool on) => "rounded-lg px-3 py-1.5 text-xs font-semibold " + (on ? "bg-tint text-brand" : "text-muted");
+}

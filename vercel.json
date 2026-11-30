@@ -1,0 +1,5 @@
+{
+  "buildCommand": "bash scripts/vercel-build.sh",
+  "outputDirectory": "publish/wwwroot",
+  "rewrites": [{ "source": "/((?!_framework|css|js|.*\\..*).*)", "destination": "/index.html" }]
+}

@@ -1,0 +1,25 @@
+@implements IDisposable
+@inject ToastService Svc
+
+<div class="pointer-events-none fixed inset-x-0 top-14 z-50 mx-auto flex w-full max-w-md flex-col gap-2 px-3" aria-live="polite">
+    @foreach (var t in Svc.Toasts)
+    {
+        var cls = t.Kind switch
+        {
+            "danger" => "border-danger",
+            "warn" => "border-warning",
+            "ok" => "border-success",
+            _ => "border-info"
+        };
+        <div class="@($"pointer-events-auto flex items-start justify-between gap-3 rounded-xl border-l-4 bg-surface px-4 py-3 text-sm font-medium text-body shadow-lg ring-1 ring-line {cls}")" role="status">
+            <span>@t.Message</span>
+            <button class="opacity-80 hover:opacity-100" @onclick="() => Svc.Dismiss(t.Id)" aria-label="Dismiss">✕</button>
+        </div>
+    }
+</div>
+
+@code {
+    protected override void OnInitialized() => Svc.Changed += OnChanged;
+    void OnChanged() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Svc.Changed -= OnChanged;
+}

@@ -1,0 +1,77 @@
+@inject SubscriptionService Subs
+@inject IJSRuntime JS
+
+@{
+    var approx = Money.ApproxPhp(Sub.Amount, Sub.Currency);
+}
+<article class="@($"card {(Sub.TrialUrgent ? "!ring-2 !ring-danger" : "")} {(Sub.Status == "Ended" || Archived ? "opacity-75" : "")}")">
+    <div class="flex items-start justify-between gap-3">
+        <div class="min-w-0">
+            <h3 class="truncate text-base font-bold text-body">@Sub.Name</h3>
+            <div class="mt-1 flex flex-wrap items-center gap-1.5">
+                <span class="@Money.PaymentBadge(Sub.PaymentMethod)">@Sub.PaymentMethod</span>
+                <span class="chip-neutral">@Sub.Category</span>
+                @if (Sub.IsFreeTrial) { <span class="@(Sub.TrialUrgent ? "chip-danger" : "chip-warning")">Free trial</span> }
+                @if (Sub.Status != "Active") { <span class="chip-neutral">@Sub.Status</span> }
+                @if (Sub.Status == "Active" && !Sub.AutoRenew) { <span class="chip-neutral">Won't auto-renew</span> }
+                @if (Sub.UsageStatus != "Regular") { <span class="@(Sub.UsageStatus == "Unused" ? "chip-danger" : "chip-warning")">@Sub.UsageStatus</span> }
+            </div>
+        </div>
+        <div class="shrink-0 text-right">
+            <p class="font-display text-lg font-extrabold text-body">@Money.Format(Sub.Amount, Sub.Currency)</p>
+            <p class="text-xs text-muted">@(approx is null ? "" : approx + " · ")@Sub.BillingCycle.ToLower()</p>
+        </div>
+    </div>
+
+    @if (Sub.IsActive)
+    {
+        <p class="@($"mt-2 text-xs font-medium {(Sub.TrialUrgent ? "text-body" : "text-muted")}")">
+            @if (Sub.IsFreeTrial)
+            {
+                @(Sub.AutoRenew ? "Trial converts to paid " : "Trial ends ")@Money.When(Sub.DaysUntilCharge)
+            }
+            else
+            {
+                @(Sub.AutoRenew ? "Expected charge " : "Renewal due ")@Money.When(Sub.DaysUntilCharge)
+            }
+            · @Sub.NextCharge.ToString("MMM d, yyyy")
+        </p>
+    }
+    else if (Archived && Sub.ArchivedAt is { } at)
+    {
+        <p class="mt-2 text-xs text-muted">Archived @at.ToLocalTime().ToString("MMM d, yyyy")</p>
+    }
+
+    @if (ShowActions)
+    {
+        <div class="mt-3 flex flex-wrap gap-2">
+            @if (Archived)
+            {
+                <button class="btn-ghost btn-sm" @onclick="() => Subs.RestoreAsync(Sub)">Restore</button>
+                <button class="btn-danger btn-sm" @onclick="DeleteForever">Delete permanently</button>
+            }
+            else
+            {
+                <button class="btn-ghost btn-sm" @onclick="() => Subs.OpenEditor(Sub)">Edit</button>
+                @if (Sub.Status == "Active") { <button class="btn-ghost btn-sm" @onclick='() => Subs.SetStatusAsync(Sub, "Paused")'>Pause</button> }
+                @if (Sub.Status == "Paused") { <button class="btn-ghost btn-sm" @onclick='() => Subs.SetStatusAsync(Sub, "Active")'>Resume</button> }
+                @if (Sub.Status == "Ended") { <button class="btn-ghost btn-sm" @onclick='() => Subs.SetStatusAsync(Sub, "Active")'>Reactivate</button> }
+                @if (Sub.Status != "Ended") { <button class="btn-ghost btn-sm" @onclick='() => Subs.SetStatusAsync(Sub, "Ended")'>Mark ended</button> }
+                <a class="btn-ghost btn-sm" href="savings">Cancel guide</a>
+                <button class="btn-ghost btn-sm" @onclick="() => Subs.ArchiveAsync(Sub)">Archive</button>
+            }
+        </div>
+    }
+</article>
+
+@code {
+    [Parameter, EditorRequired] public Subscription Sub { get; set; } = default!;
+    [Parameter] public bool ShowActions { get; set; }
+    /// <summary>Shown in the Archived view: offers Restore / Delete permanently instead of the normal actions.</summary>
+    [Parameter] public bool Archived { get; set; }
+
+    async Task DeleteForever()
+    {
+        if (await JS.InvokeAsync<bool>("billow.confirm", $"Permanently delete {Sub.Name}? This can't be undone.")) await Subs.DeleteAsync(Sub);
+    }
+}

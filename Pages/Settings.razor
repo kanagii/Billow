@@ -1,0 +1,113 @@
+@page "/settings"
+@attribute [Authorize]
+@inherits SubPageBase
+@inject Supabase.Client Client
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+<PageTitle>Settings · Billow</PageTitle>
+<h1 class="text-2xl font-extrabold text-body">Settings</h1>
+
+<div class="mt-4 grid gap-4 lg:grid-cols-2">
+    <section class="card">
+        <h2 class="text-base font-bold text-body">Account</h2>
+        <p class="mt-1 text-sm text-muted">Signed in as</p>
+        <p class="break-all text-sm font-semibold text-body">@Email</p>
+        <button class="btn-ghost btn-sm mt-3" @onclick="SignOut">Sign out</button>
+    </section>
+
+    <section class="card">
+        <h2 class="text-base font-bold text-body">Exchange rate</h2>
+        <p class="mt-1 text-sm text-muted">Used to show an approximate peso amount for US-dollar subscriptions, and in your totals.</p>
+        <label for="fx" class="mt-3">US$1 equals (₱)</label>
+        <input id="fx" type="number" step="0.01" min="0.01" inputmode="decimal" @bind="rate" aria-invalid="@(rateError is not null)" />
+        @if (rateError is not null) { <p class="mt-1 text-xs font-semibold text-body" role="alert"><span class="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-danger"></span>@rateError</p> }
+        else if (rate > 0) { <p class="mt-1 text-xs text-muted">Example: US$20.00 ≈ @Money.Format(20m * rate)</p> }
+        <div class="mt-3 flex gap-2">
+            <button class="btn-primary btn-sm" @onclick="SaveRate">Save rate</button>
+            <button class="btn-ghost btn-sm" @onclick="ResetRate">Reset to @Finance.DefaultUsdPhpRate.ToString("0.00")</button>
+        </div>
+    </section>
+
+    <section class="card">
+        <h2 class="text-base font-bold text-body">Add subscriptions faster</h2>
+        <p class="mt-1 text-sm text-muted">Tick the popular services you use and fill in the price and date for each.</p>
+        <a class="btn-ghost btn-sm mt-3" href="welcome">Choose from popular services</a>
+    </section>
+
+    <section class="card ring-danger/40 lg:col-span-2" aria-labelledby="danger-title">
+        <h2 id="danger-title" class="text-base font-bold text-body">Delete account</h2>
+        <p class="mt-1 text-sm text-muted">
+            Permanently deletes your account and everything in it, including your @Subs.Items.Count
+            @(Subs.Items.Count == 1 ? "subscription" : "subscriptions")@(Subs.Archived.Count > 0 ? $" and {Subs.Archived.Count} archived" : ""). This can't be undone.
+        </p>
+
+        @if (!confirming)
+        {
+            <button class="btn-danger btn-sm mt-3" @onclick="() => confirming = true">Delete my account…</button>
+        }
+        else
+        {
+            <div class="mt-3 rounded-xl bg-danger/10 p-3 ring-1 ring-danger/40">
+                <label for="confirm-email">Type your email to confirm: <span class="font-semibold">@Email</span></label>
+                <input id="confirm-email" type="email" autocomplete="off" @bind="typed" @bind:event="oninput" placeholder="@Email" />
+                @if (deleteError is not null) { <p class="mt-2 text-sm text-body" role="alert">@deleteError</p> }
+                <div class="mt-3 flex gap-2">
+                    <button class="btn-ghost btn-sm" @onclick="CancelDelete">Cancel</button>
+                    <button class="btn-danger btn-sm" disabled="@(!EmailMatches || busy)" @onclick="DeleteAccount">@(busy ? "Deleting…" : "Permanently delete")</button>
+                </div>
+            </div>
+        }
+    </section>
+</div>
+
+@code {
+    decimal rate = Finance.UsdPhpRate;
+    string? rateError, deleteError;
+    bool confirming, busy;
+    string typed = "";
+
+    string Email => Client.Auth.CurrentUser?.Email ?? "";
+    bool EmailMatches => Email.Length > 0 && string.Equals(typed.Trim(), Email, StringComparison.OrdinalIgnoreCase);
+
+    async Task SaveRate()
+    {
+        rateError = null;
+        if (rate <= 0m) { rateError = "Enter a rate greater than zero."; return; }
+        if (rate > 1000m) { rateError = "That rate looks too high. Check it and try again."; return; }
+        await FxSettings.SaveAsync(JS, rate);
+        Toasts.Show($"Rate saved: US$1 = {Money.Format(rate)}.", "ok", 3000);
+        StateHasChanged();
+    }
+
+    async Task ResetRate() { rate = Finance.DefaultUsdPhpRate; await SaveRate(); }
+
+    async Task SignOut()
+    {
+        try { await Client.Auth.SignOut(); } catch { }
+        Nav.NavigateTo("login", forceLoad: true);   // full reload so nothing from this account stays in memory
+    }
+
+    void CancelDelete() { confirming = false; typed = ""; deleteError = null; }
+
+    async Task DeleteAccount()
+    {
+        if (!EmailMatches || busy) return;
+        busy = true; deleteError = null;
+        try { await Client.Rpc("delete_my_account", null); }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[account] delete failed: {ex.GetType().Name}: {ex.Message}");
+            deleteError = AuthMessages.FromDelete(ex);
+            busy = false;
+            return;
+        }
+
+        // The account is gone. Clear the local session and per-user flags, then show the login screen.
+        var uid = Client.Auth.CurrentUser?.Id;
+        try { await Client.Auth.SignOut(); } catch { }
+        foreach (var key in new[] { "billow.session", "subtrack.session", "billow.usdphp", uid is null ? "" : Onboarding.Key(uid) }.Where(k => k != ""))
+            try { await JS.InvokeVoidAsync("localStorage.removeItem", key); } catch { }
+        Nav.NavigateTo("login?deleted=1", forceLoad: true);
+    }
+}
