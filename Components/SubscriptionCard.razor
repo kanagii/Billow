@@ -60,13 +60,23 @@
             }
             else
             {
+                @* The two everyday actions stay visible; the rest sit behind More so cards stay short on phones. *@
                 <button class="btn-ghost btn-sm" disabled="@busy" @onclick="() => Subs.OpenEditor(Sub)">Edit</button>
                 @if (Sub.Status == "Active") { <button class="btn-ghost btn-sm" disabled="@busy" @onclick="() => Run(SubAction.Pause)">Pause</button> }
                 @if (Sub.Status == "Paused") { <button class="btn-ghost btn-sm" disabled="@busy" @onclick="() => Run(SubAction.Resume)">Resume</button> }
                 @if (Sub.Status == "Ended") { <button class="btn-ghost btn-sm" disabled="@busy" @onclick="() => Run(SubAction.Reactivate)">Reactivate</button> }
-                @if (Sub.Status != "Ended") { <button class="btn-ghost btn-sm" disabled="@busy" @onclick="() => Run(SubAction.End)">Mark ended</button> }
-                <a class="btn-ghost btn-sm" href="savings">Cancel guide</a>
-                <button class="btn-ghost btn-sm" disabled="@busy" @onclick="() => Run(SubAction.Archive)">Archive</button>
+                <button type="button" class="btn-ghost btn-sm" aria-expanded="@(more ? "true" : "false")" aria-controls="@($"more-{Sub.Id}")" @onclick="() => more = !more">
+                    @(more ? "Less" : "More")
+                    <svg class="h-3.5 w-3.5 transition-transform @(more ? "rotate-180" : "")" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+                </button>
+                @if (more)
+                {
+                    <div id="@($"more-{Sub.Id}")" class="flex w-full flex-wrap gap-2 border-t border-line pt-2">
+                        @if (Sub.Status != "Ended") { <button class="btn-ghost btn-sm" disabled="@busy" @onclick="() => Run(SubAction.End)">Mark ended</button> }
+                        <a class="btn-ghost btn-sm" href="savings">Cancel guide</a>
+                        <button class="btn-ghost btn-sm" disabled="@busy" @onclick="() => Run(SubAction.Archive)">Archive</button>
+                    </div>
+                }
             }
         </div>
     }
@@ -77,6 +87,7 @@
     [Parameter] public bool ShowActions { get; set; }
     /// <summary>Shown in the Archived view: offers Restore / Delete permanently instead of the normal actions.</summary>
     [Parameter] public bool Archived { get; set; }
+    bool more;
 
     async Task DeleteForever()
     {
