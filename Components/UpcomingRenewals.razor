@@ -14,7 +14,10 @@ else
         {
             <li class="flex items-center justify-between gap-3 px-4 py-3">
                 <div class="min-w-0">
-                    <p class="truncate text-sm font-semibold text-body">@s.Name @if (s.IsFreeTrial) { <span class="chip-warning ml-1">Trial ends</span> }</p>
+                    <div class="flex min-w-0 items-center gap-2">
+                        <p class="truncate text-sm font-semibold text-body">@s.Name</p>
+                        @if (s.IsFreeTrial) { <span class="chip-warning shrink-0">Trial ends</span> }
+                    </div>
                     <p class="text-xs text-muted">@s.NextCharge.ToString("ddd, MMM d") · @Money.When(s.DaysUntilCharge) · @s.PaymentMethod</p>
                 </div>
                 <p class="shrink-0 text-sm font-bold text-body">@Money.Format(s.Amount, s.Currency)</p>

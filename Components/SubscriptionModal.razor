@@ -31,8 +31,8 @@
 
                 <section class="space-y-3">
                     <h3 class="text-sm font-bold text-muted">Billing</h3>
-                    <div class="grid grid-cols-3 gap-3">
-                        <div><label for="a">@(m.IsTrialRecord ? "Price after trial" : "Amount")</label><input id="a" type="number" step="0.01" min="0" inputmode="decimal" @bind="m.Amount" aria-invalid="@(errors.ContainsKey("amount"))" /></div>
+                    <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                        <div class="col-span-2 sm:col-span-1"><label for="a">@(m.IsTrialRecord ? "Price after trial" : "Amount")</label><input id="a" type="number" step="0.01" min="0" inputmode="decimal" @bind="m.Amount" aria-invalid="@(errors.ContainsKey("amount"))" /></div>
                         <div><label for="cu">Currency</label><select id="cu" @bind="m.Currency">@foreach (var o in Options.Currencies) { <option>@o</option> }</select></div>
                         <div><label for="b">Billed</label><select id="b" @bind="m.BillingCycle">@foreach (var o in Options.Cycles) { <option>@o</option> }</select></div>
                     </div>
