@@ -3,31 +3,56 @@
 @inject Supabase.Client Client
 @inject NavigationManager Nav
 
-<h1 class="font-display text-3xl font-extrabold tracking-tight text-body">Create your account</h1>
-<p class="mt-2 text-body">One place for every recurring charge.</p>
+<PageTitle>Create account · Billow</PageTitle>
 
-<div class="mt-8 space-y-4">
-    <div><label for="em">Email</label><input id="em" type="email" autocomplete="email" @bind="email" /></div>
-    <div><label for="pw">Password (6+ characters)</label><input id="pw" type="password" autocomplete="new-password" @bind="password" /></div>
-    <div><label for="pw2">Confirm password</label><input id="pw2" type="password" autocomplete="new-password" @bind="confirm" /></div>
-    @if (error is not null) { <p class="rounded-xl bg-danger/10 px-3 py-2 text-sm text-body ring-1 ring-danger/40" role="alert">@error</p> }
-    @if (info is not null) { <p class="rounded-xl bg-success/10 px-3 py-2 text-sm text-body ring-1 ring-success/40" role="status">@info</p> }
-    <button class="btn-primary w-full" disabled="@busy" @onclick="SignUp">@(busy ? "Creating…" : "Create account")</button>
-    <p class="text-center text-sm text-body">Already have an account? <a class="font-semibold text-brand" href="login">Sign in</a></p>
-</div>
+<header>
+    <h1 class="auth-title">Create your account</h1>
+    <p class="auth-subtitle">One place for every recurring charge.</p>
+</header>
+
+<form class="mt-8" novalidate @onsubmit="SignUp" @onsubmit:preventDefault>
+    <fieldset class="space-y-5" disabled="@busy">
+        <div>
+            <label for="em" class="field-label">Email</label>
+            <input id="em" class="input" type="email" autocomplete="email" inputmode="email" placeholder="you@example.com"
+                   @bind="email" @bind:event="oninput" aria-invalid="@(field == "email" ? "true" : "false")" aria-describedby="@(field == "email" ? "auth-error" : null)" />
+        </div>
+        <div>
+            <label for="pw" class="field-label">Password</label>
+            <PasswordField Id="pw" @bind-Value="password" Autocomplete="new-password" Placeholder="At least 6 characters"
+                           Invalid="@(field == "password")" DescribedBy="@(field == "password" ? "auth-error pw-hint" : "pw-hint")" />
+            <p id="pw-hint" class="field-hint">Use 6 or more characters. A short phrase is easier to remember.</p>
+        </div>
+        <div>
+            <label for="pw2" class="field-label">Confirm password</label>
+            <PasswordField Id="pw2" @bind-Value="confirm" Autocomplete="new-password" Placeholder="Type it again"
+                           Invalid="@(field == "confirm")" DescribedBy="@(field == "confirm" ? "auth-error" : null)" />
+        </div>
+        @if (error is not null) { <p id="auth-error" class="notice-danger" role="alert">@error</p> }
+        @if (info is not null) { <p class="notice-success" role="status">@info</p> }
+        <button type="submit" class="btn-primary btn-lg w-full" aria-busy="@(busy ? "true" : "false")">
+            @if (busy) { <span class="spinner" aria-hidden="true"></span> }
+            @(busy ? "Creating account…" : "Create account")
+        </button>
+    </fieldset>
+</form>
+
+<p class="mt-8 text-center text-sm text-muted">Already have an account? <a class="link" href="login">Sign in</a></p>
 
 @code {
     string email = "", password = "", confirm = "";
     string? error, info;
+    /// <summary>Which field the current error is about (email, password, confirm), so only that one is marked invalid.</summary>
+    string? field;
     bool busy;
 
     async Task SignUp()
     {
         if (busy) return;
-        error = info = null;
+        error = info = field = null;
         error = AuthMessages.Validate(email, password, signUp: true);
-        if (error is not null) return;
-        if (password != confirm) { error = "The passwords don't match."; return; }
+        if (error is not null) { field = string.IsNullOrWhiteSpace(email) || error.Contains("email") ? "email" : "password"; return; }
+        if (password != confirm) { error = "The passwords don't match."; field = "confirm"; return; }
 
         busy = true;
         try

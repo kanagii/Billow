@@ -1,6 +1,88 @@
 @inherits LayoutComponentBase
-<div class="flex min-h-screen justify-center bg-canvas">
-    <div class="flex min-h-screen w-full max-w-md flex-col justify-center bg-surface px-6 py-10 sm:ring-1 sm:ring-line">
-        @Body
-    </div>
+
+@* Sign-in and sign-up. Desktop: brand panel on the left, form on the right. Below lg: the form alone, with the wordmark on top. *@
+<div class="auth-shell">
+    <aside class="auth-brand">
+        <svg class="auth-orbits" viewBox="0 0 600 600" fill="none" aria-hidden="true">
+            <g class="text-line" stroke="currentColor">
+                <circle cx="300" cy="300" r="110" />
+                <circle cx="300" cy="300" r="180" />
+                <circle cx="300" cy="300" r="250" />
+                <circle cx="300" cy="300" r="295" stroke-dasharray="2 8" />
+            </g>
+            <g class="text-action" fill="currentColor">
+                <circle cx="410" cy="300" r="4" />
+                <circle cx="427" cy="427" r="3.5" opacity=".7" />
+                <circle cx="300" cy="550" r="3" opacity=".5" />
+            </g>
+        </svg>
+
+        <BillowLogo Class="relative" />
+
+        <div class="relative max-w-[440px]">
+            @* A <p>, not a heading: the page's h1 is the form title, and it should come first for screen readers. *@
+            <p class="font-display text-[34px] font-semibold leading-[1.12] tracking-tight text-body xl:text-display">Every renewal,<br />accounted for.</p>
+            <p class="mt-4 max-w-[380px] text-md text-muted">Subscriptions, trials and due dates in one calm view, so no charge ever arrives unannounced.</p>
+
+            @* Illustrative preview of the dashboard. Decorative, so hidden from screen readers. Dates are relative to today
+               so it never looks stale; tick positions match them (day / 30). *@
+            <div class="auth-preview" aria-hidden="true">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-medium text-muted">Next 30 days</span>
+                    <span class="chip-accent">4 renewals</span>
+                </div>
+                <p class="mt-2 font-display text-[30px] font-semibold leading-none tracking-tight text-body tabular-nums">₱1,096<span class="text-muted">.00</span></p>
+                <p class="mt-1.5 text-xs text-muted tabular-nums">≈ $18.90 USD · paid from GCash, Maya and card</p>
+
+                <div class="relative mt-6 h-6">
+                    <div class="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-line"></div>
+                    <div class="absolute left-0 top-1/2 h-px w-[10%] -translate-y-1/2 bg-action/70"></div>
+                    <span class="auth-tick left-0 bg-body"></span>
+                    <span class="auth-tick left-[10%] bg-action"></span>
+                    <span class="auth-tick left-[16.6%] bg-warning"></span>
+                    <span class="auth-tick left-[40%] bg-action/70"></span>
+                    <span class="auth-tick left-[70%] bg-action/50"></span>
+                </div>
+                <div class="flex justify-between text-[11px] text-muted"><span>Today</span><span>@(Day(30).ToString("MMM d"))</span></div>
+
+                <ul class="mt-5 divide-y divide-line">
+                    <li class="auth-preview-row">
+                        <span class="auth-avatar">S</span>
+                        <span class="min-w-0 flex-1"><span class="block text-sm font-medium text-body">Streaming</span><span class="block text-xs text-muted">Renews @(Day(3).ToString("MMM d"))</span></span>
+                        <span class="text-sm font-medium text-body tabular-nums">₱549</span>
+                    </li>
+                    <li class="auth-preview-row">
+                        <span class="auth-avatar">D</span>
+                        <span class="min-w-0 flex-1"><span class="block text-sm font-medium text-body">Design tool</span><span class="block text-xs text-muted">Trial ends @(Day(5).ToString("MMM d"))</span></span>
+                        <span class="chip-warning mr-2">Trial</span>
+                        <span class="text-sm font-medium text-body tabular-nums">₱299</span>
+                    </li>
+                    <li class="auth-preview-row">
+                        <span class="auth-avatar">M</span>
+                        <span class="min-w-0 flex-1"><span class="block text-sm font-medium text-body">Music</span><span class="block text-xs text-muted">Renews @(Day(12).ToString("MMM d"))</span></span>
+                        <span class="text-sm font-medium text-body tabular-nums">₱149</span>
+                    </li>
+                </ul>
+            </div>
+        </div>
+
+        <ul class="relative hidden flex-wrap gap-x-6 gap-y-2 text-[13px] text-muted xl:flex">
+            <li class="auth-point">Alerts before every charge</li>
+            <li class="auth-point">Peso totals with USD conversion</li>
+            <li class="auth-point">Private to your account</li>
+        </ul>
+    </aside>
+
+    <main class="auth-main">
+        <BillowLogo Class="lg:hidden" />
+        <div class="auth-form">@Body</div>
+        <p class="flex items-center justify-center gap-1.5 text-xs text-muted">
+            <svg viewBox="0 0 20 20" class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="4" y="9" width="12" height="8" rx="2" /><path d="M7 9V6.5a3 3 0 0 1 6 0V9" /></svg>
+            Encrypted sign-in. Your data stays private to your account.
+        </p>
+    </main>
 </div>
+
+@code {
+    static DateTime Day(int offset) => DateTime.Today.AddDays(offset);
+}
