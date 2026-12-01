@@ -41,8 +41,28 @@ The anon key is designed to be public in a browser app; **RLS in schema.sql is w
 1. New site from Git; `netlify.toml` sets the build command and publish dir. `_redirects` gives the SPA fallback.
 2. Add the same two env vars under Site settings > Environment variables.
 
-### After deploying
-In Supabase **Authentication > URL Configuration**, set **Site URL** to your live URL (needed for email-confirmation links).
+### After deploying: Supabase Auth settings
+Billow sends password-reset links back to whatever address it is running on (`<app address>/reset-password`), so nothing is
+hard-coded. Supabase only accepts those addresses if they are allow-listed. In **Authentication > URL Configuration**:
+
+| Setting | Value |
+|---|---|
+| **Site URL** | Your live address, e.g. `https://your-app.azurestaticapps.net` (used by sign-up confirmation emails, and as the fallback for reset links) |
+| **Redirect URLs** | `https://your-app.azurestaticapps.net/reset-password` and your local one, e.g. `http://localhost:5000/reset-password` (use the port `dotnet run` prints; add `https://localhost:<port>/reset-password` too if you use HTTPS locally) |
+
+Then check **Authentication > Emails > Reset Password**: the template must keep the `{{ .ConfirmationURL }}` link
+(the default does). Default rules: one link per email per 60 seconds; links expire after 1 hour (**Authentication > Providers > Email > Email OTP Expiration**). The built-in
+email sender is rate-limited to a few emails per hour; for a demo with many resets, set up custom SMTP under
+**Project Settings > Authentication > SMTP**.
+
+If a reset URL is not allow-listed, Supabase sends the user to the Site URL instead; `index.html` forwards a recovery link
+from there to `/reset-password`, so it still works as long as the Site URL is correct.
+
+## Password reset flow
+1. **Login > Forgot password?** opens `/forgot-password`. Billow calls `ResetPasswordForEmail` with `redirect_to = <app>/reset-password` (implicit flow). The page shows the same "check your email" message whether or not the account exists.
+2. The email link goes through Supabase and lands on `/reset-password#access_token=…&type=recovery`. The page removes the tokens from the address bar, then `GetSessionFromUrl` opens a recovery session (stored like a normal session). Expired, used or invalid links show a "request a new link" state.
+3. The user sets a new password (same 6-character minimum as sign-up). Billow calls `Auth.Update`, signs out, and shows Login with "Password updated".
+4. Refreshing the reset page in the same tab keeps the form; opening `/reset-password` without a link shows how to get one.
 
 ## Project map
 | Path | Purpose |

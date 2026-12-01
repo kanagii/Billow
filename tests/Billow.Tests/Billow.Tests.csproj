@@ -20,5 +20,6 @@
     <Compile Include="../../Services/PayPeriods.cs" />
     <Compile Include="../../Services/TrialConversion.cs" />
     <Compile Include="../../Services/ActionMessages.cs" />
+    <Compile Include="../../Services/RecoveryLink.cs" />
   </ItemGroup>
 </Project>

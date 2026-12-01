@@ -19,12 +19,19 @@
                    @bind="email" @bind:event="oninput" aria-invalid="@(error is not null ? "true" : "false")" aria-describedby="@(error is not null ? "auth-error" : null)" />
         </div>
         <div>
-            <label for="pw" class="field-label">Password</label>
+            <div class="flex items-baseline justify-between gap-3">
+                <label for="pw" class="field-label">Password</label>
+                <a class="link text-[13px]" href="forgot-password">Forgot password?</a>
+            </div>
             <PasswordField Id="pw" @bind-Value="password" Placeholder="Your password" Invalid="error is not null" DescribedBy="@(error is not null ? "auth-error" : null)" />
         </div>
         @if (Deleted == "1" && error is null)
         {
             <p class="notice-success" role="status">Your account and all its data have been deleted.</p>
+        }
+        @if (Reset == "1" && error is null)
+        {
+            <p class="notice-success" role="status">Password updated. Sign in with your new password.</p>
         }
         @if (error is not null)
         {
@@ -44,6 +51,7 @@
 
 @code {
     [SupplyParameterFromQuery] public string? Deleted { get; set; }
+    [SupplyParameterFromQuery] public string? Reset { get; set; }
     string email = "", password = "";
     string? error;
     bool busy;

@@ -26,6 +26,15 @@
         Something went wrong. <a href="" class="reload">Reload</a>
         <span class="dismiss">🗙</span>
     </div>
+    <script>
+      // Password reset: if Supabase falls back to the Site URL (redirect URL not allow-listed), the recovery tokens land on
+      // another page. Move them to /reset-password before Blazor routes, without reloading or logging anything.
+      (function () {
+        var h = location.hash;
+        if (/(^#|&)type=recovery(&|$)/.test(h) && !/\/reset-password\/?$/.test(location.pathname))
+          history.replaceState(null, '', new URL('reset-password', document.baseURI).pathname + h);
+      })();
+    </script>
     <script src="js/interop.js"></script>
     <script>window.billow = window.billow || window.subtrack; window.subtrack = window.subtrack || window.billow;</script>
     <script src="_framework/blazor.webassembly.js"></script>
