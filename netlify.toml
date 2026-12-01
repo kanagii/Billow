@@ -1,8 +1,0 @@
-[build]
-  command = "bash scripts/vercel-build.sh"
-  publish = "publish/wwwroot"
-
-[[redirects]]
-  from = "/*"
-  to = "/index.html"
-  status = 200
