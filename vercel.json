@@ -1,5 +1,12 @@
 {
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "npm install --no-audit --no-fund",
   "buildCommand": "bash scripts/vercel-build.sh",
   "outputDirectory": "publish/wwwroot",
-  "rewrites": [{ "source": "/((?!_framework|css|js|.*\\..*).*)", "destination": "/index.html" }]
+  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }],
+  "headers": [
+    { "source": "/(index.html|service-worker.js|service-worker-assets.js|appsettings.json)", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] },
+    { "source": "/(.*)", "headers": [{ "key": "X-Content-Type-Options", "value": "nosniff" }] }
+  ]
 }
