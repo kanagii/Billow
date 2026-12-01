@@ -16,6 +16,22 @@ public class OnboardingTests
         Assert.Equal(true, ServiceCatalog.All.Length >= 12);
     }
 
+    [Theory]
+    [InlineData("Claude Pro", "Software", "USD")]
+    [InlineData("Google AI Pro (Gemini)", "Software", "PHP")]
+    [InlineData("Apple One", "Software", "PHP")]
+    [InlineData("Apple TV+", "Streaming", "PHP")]
+    [InlineData("Apple Arcade", "Streaming", "PHP")]
+    [InlineData("Apple Music", "Streaming", "PHP")]
+    [InlineData("iCloud+", "Software", "PHP")]
+    public void Catalog_HasAiAndAppleServices(string name, string category, string currency)
+    {
+        var item = ServiceCatalog.All.SingleOrDefault(i => i.Name == name);
+        Assert.NotNull(item);
+        Assert.Equal(category, item!.Category);
+        Assert.Equal(currency, item.Currency);
+    }
+
     [Fact] public void Row_FromCatalog_UsesItsDefaults()
     {
         var r = OnboardingRow.From(new CatalogItem("ChatGPT Plus", "Software", "USD"), Today);

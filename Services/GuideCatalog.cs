@@ -56,6 +56,28 @@ public static class GuideCatalog
             "Select the merchant and choose Unlink or Cancel.",
             "Cancel with the merchant too, since unlinking Maya alone may leave the plan open."
         }, "Menu names vary by app version."),
+        new("Claude", "https://claude.ai/settings/billing", new[]
+        {
+            "Sign in to claude.ai on the web.",
+            "Open Settings, then Billing.",
+            "Choose Cancel plan and confirm. Access stays until the end of the paid period.",
+            "If you subscribed in the iPhone app, cancel in Settings > your name > Subscriptions instead."
+        }),
+        new("Gemini", "https://one.google.com/settings", new[]
+        {
+            "Open one.google.com while signed in to the Google account that pays.",
+            "Go to Settings, then Manage membership.",
+            "Choose Cancel membership and confirm.",
+            "If you subscribed in the iPhone app, cancel in Settings > your name > Subscriptions instead."
+        }),
+        // Matches every "Apple ..." name (Music, TV+, Arcade, One): all are managed in the same place on iPhone.
+        new("Apple", "https://apps.apple.com/account/subscriptions", new[]
+        {
+            "On iPhone or iPad: open Settings, tap your name, then Subscriptions.",
+            "Tap the subscription (Apple One, Apple Music, Apple TV+ or Apple Arcade).",
+            "Tap Cancel Subscription and confirm. Access stays until the end of the paid period.",
+            "On a Mac: App Store > your name > Account Settings > Subscriptions > Manage."
+        }),
         new("Disney+", "https://www.disneyplus.com/account", new[]
         {
             "Sign in and open Account.",
