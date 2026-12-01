@@ -17,10 +17,74 @@
     <link rel="apple-touch-icon" sizes="512x512" href="icon-512.png" />
     <link rel="stylesheet" href="css/app.css?v=5" />
     <link rel="stylesheet" href="css/theme.css?v=5" />
+    <style>
+      /* Boot screen (see #app below). Inline so it renders on first paint; colours fall back to the dark theme values. */
+      .boot { --a: var(--action, 22 160 133); position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+              gap: 0; padding: 24px; background: rgb(var(--canvas, 11 11 12)); color: rgb(var(--body, 244 245 250)); text-align: center;
+              font-family: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif; animation: boot-in .5s .15s cubic-bezier(.2,.7,.2,1) both; }
+      .boot::before { content: ''; position: absolute; inset: 0; pointer-events: none;
+              background: radial-gradient(circle 300px at 50% 46%, rgb(var(--a) / .12), transparent 70%); }
+      .boot-mark { position: relative; width: 176px; height: 176px; display: grid; place-items: center; }
+      .boot-orbits { position: absolute; inset: 0; width: 100%; height: 100%; stroke: rgb(var(--line, 38 38 42)); stroke-width: 1; }
+      /* Progress ring: a conic sweep masked to a 3px band on the inner orbit (r = 62 of 200 → 109px across). */
+      .boot-progress { position: absolute; width: 109px; height: 109px; border-radius: 50%;
+              background: conic-gradient(rgb(var(--a)) var(--blazor-load-percentage, 0%), rgb(var(--a) / .14) 0);
+              -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));
+                      mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));
+              transition: background .3s; }
+      /* One renewal "dot" circling the outer orbit, like a charge date coming round. */
+      .boot-orbit { position: absolute; inset: 0; animation: boot-spin 4.8s linear infinite; }
+      .boot-orbit i { position: absolute; left: 50%; top: 4px; width: 7px; height: 7px; margin-left: -3.5px; border-radius: 50%;
+              background: rgb(var(--a)); box-shadow: 0 0 0 4px rgb(var(--a) / .16), 0 0 14px rgb(var(--a) / .6); }
+      /* The logo tile; its two waves drift sideways so the mark gently "billows". */
+      .boot-tile { position: relative; width: 52px; height: 52px; border-radius: 15px; display: grid; place-items: center;
+              background: rgb(var(--a)); color: rgb(var(--onaction, 11 11 12));
+              box-shadow: inset 0 1px 0 rgb(255 255 255 / .18), 0 10px 30px -8px rgb(var(--a) / .55); animation: boot-breathe 2.4s ease-in-out infinite; }
+      /* Same wave size as the logo, seen through a window about two waves wide that fades at the edges. */
+      .boot-window { width: 30px; height: 33px; overflow: hidden; display: flex; align-items: center;
+              -webkit-mask: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent);
+                      mask: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent); }
+      .boot-tile svg { flex: none; width: 65px; height: 32.5px; animation: boot-wave 1.6s linear infinite; }
+      .boot-name { margin: 22px 0 0; font: 800 26px/1 'Bricolage Grotesque', system-ui, sans-serif; letter-spacing: -.02em; }
+      .boot-text { margin: 10px 0 0; font-size: 14px; color: rgb(var(--muted, 139 144 160)); font-variant-numeric: tabular-nums; }
+      .boot-pct::before { content: '…'; }
+      .boot-pct::after { content: var(--blazor-load-percentage-text, ''); margin-left: .5em; color: rgb(var(--body, 244 245 250)); font-weight: 600; }
+      .boot-hint { max-width: 280px; margin: 18px 0 0; font-size: 12px; line-height: 1.5; color: rgb(var(--muted, 139 144 160));
+              opacity: 0; animation: boot-in .6s 7s ease both; }
+      @keyframes boot-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+      @keyframes boot-spin { to { transform: rotate(360deg); } }
+      @keyframes boot-wave { to { transform: translateX(-17.708%); } }  /* one wave period: 8.5 of 48 units */
+      @keyframes boot-breathe { 50% { transform: scale(1.04); } }
+      @media (prefers-reduced-motion: reduce) {
+        .boot, .boot-hint { animation: none; opacity: 1; }
+        .boot-orbit, .boot-tile, .boot-tile svg { animation: none; }
+        .boot-hint { display: none; }
+      }
+    </style>
 </head>
 <body style="background:#0B0B0C">
     <div id="app">
-        <div style="display:grid;min-height:100vh;place-items:center;font:500 14px system-ui;color:#77809A">Loading Billow…</div>
+        <!-- Boot screen: plain HTML + CSS so it shows before .NET loads. Blazor replaces #app when the app mounts.
+             The ring fills from Blazor's own --blazor-load-percentage variable while the runtime downloads. -->
+        <div class="boot">
+            <div class="boot-mark" aria-hidden="true">
+                <svg class="boot-orbits" viewBox="0 0 200 200" fill="none">
+                    <circle cx="100" cy="100" r="62" />
+                    <circle cx="100" cy="100" r="92" stroke-dasharray="1.5 6" />
+                </svg>
+                <span class="boot-progress"></span>
+                <span class="boot-orbit"><i></i></span>
+                <span class="boot-tile"><span class="boot-window">
+                    <svg viewBox="0 0 48 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+                        <path d="M0 10c2.1 0 2.1-3 4.25-3S6.4 10 8.5 10s2.1-3 4.25-3 2.15 3 4.25 3 2.1-3 4.25-3 2.15 3 4.25 3 2.1-3 4.25-3 2.15 3 4.25 3 2.1-3 4.25-3 2.15 3 4.25 3 2.1-3 4.25-3S46 10 48 10" opacity=".55" />
+                        <path d="M0 16c2.1 0 2.1-3 4.25-3S6.4 16 8.5 16s2.1-3 4.25-3 2.15 3 4.25 3 2.1-3 4.25-3 2.15 3 4.25 3 2.1-3 4.25-3 2.15 3 4.25 3 2.1-3 4.25-3 2.15 3 4.25 3 2.1-3 4.25-3S46 16 48 16" />
+                    </svg>
+                </span></span>
+            </div>
+            <p class="boot-name" aria-hidden="true">Billow</p>
+            <p class="boot-text" role="status">Loading your subscriptions<span class="boot-pct" aria-hidden="true"></span></p>
+            <p class="boot-hint">First visit takes a moment while the app downloads. After that it opens faster.</p>
+        </div>
     </div>
     <div id="blazor-error-ui">
         Something went wrong. <a href="" class="reload">Reload</a>
