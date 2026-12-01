@@ -12,60 +12,123 @@ else if (Subs.Error is not null)
 {
     <div class="alert-danger text-sm" role="alert">
         @Subs.Error
-        <button class="btn-ghost btn-sm mt-3" @onclick="Subs.LoadAsync">Retry</button>
+        <button class="btn-secondary btn-sm mt-3" @onclick="Subs.LoadAsync">Retry</button>
     </div>
 }
 else if (!Subs.Items.Any())
 {
-    <section class="mt-6 rounded-3xl bg-gradient-to-br from-action/25 to-primary bg-primary p-6 text-white ring-1 ring-line">
-        <h1 class="text-2xl font-extrabold">Let's find your recurring charges</h1>
-        <p class="mt-2 text-sm text-white/80">Pick the services you pay for and Billow sets them up for you, or add one by hand.</p>
-        <div class="mt-5 flex flex-wrap gap-2">
-            <a class="btn bg-action text-onaction" href="welcome">Choose my subscriptions</a>
-            <button class="btn bg-white/10 text-white ring-1 ring-white/30" @onclick="() => Subs.OpenEditor()">Add manually</button>
+    <section class="card mt-6 p-6 md:p-8" aria-labelledby="empty-title">
+        <h1 id="empty-title" class="text-h1 text-body">Let's find your recurring charges</h1>
+        <p class="mt-2 max-w-prose text-sm text-muted">Pick the services you pay for and Billow sets them up for you, or add one by hand.</p>
+        <div class="mt-6 flex flex-wrap gap-2">
+            <a class="btn-primary" href="welcome">Choose my subscriptions</a>
+            <button class="btn-secondary" @onclick="() => Subs.OpenEditor()">Add manually</button>
         </div>
     </section>
 }
 else
 {
+    var totals = Totals;
+    var categories = Categories;
+    var next = NextCharge;
+
+    <h1 class="sr-only">Dashboard</h1>
     <TrialAlerts UrgentOnly="true" />
 
-    <section class="mt-3 rounded-3xl bg-gradient-to-br from-action/25 to-primary bg-primary p-5 text-white ring-1 ring-line" aria-label="Spending summary">
-        <p class="text-sm text-white/70">You spend</p>
-        <p class="font-display text-5xl font-extrabold tracking-tight">@Money.Format(Monthly) <span class="text-lg font-semibold text-white/70">/ month</span></p>
-        <p class="mt-1 text-sm text-white/80">That's <strong class="text-white">@Money.Format(Yearly)</strong> a year across @Active.Count(s => s.CountsInTotals) subscriptions.</p>
-        @if (TrialMonthly > 0)
-        {
-            <p class="mt-3 rounded-xl bg-warning/15 px-3 py-2 text-xs font-semibold text-white ring-1 ring-warning/50">
-                Free trials will add @Money.Format(TrialMonthly)/month if you don't cancel.
+    <div class="mt-3 grid grid-cols-[minmax(0,1fr)] gap-3 md:grid-cols-2">
+        @* Summary: one headline number, its yearly equivalent, and what's next. All from Finance.Total over CountsInTotals. *@
+        <section class="card p-5 md:p-6" aria-labelledby="summary-title">
+            <h2 id="summary-title" class="text-xs font-medium text-muted">Monthly recurring</h2>
+            <p class="mt-2 flex items-baseline gap-2">
+                <span class="font-display text-[34px] font-semibold leading-none tracking-tight text-body tabular-nums md:text-display">@Money.Format(totals.MonthlyPhp)</span>
+                <span class="text-sm text-muted">/ month</span>
             </p>
-        }
-    </section>
 
-    <div class="mt-3 grid grid-cols-2 gap-3">
-        <div class="card"><p class="text-xs font-semibold text-muted">Total monthly</p><p class="font-display text-xl font-extrabold">@Money.Format(Monthly)</p></div>
-        <div class="card"><p class="text-xs font-semibold text-muted">Total yearly</p><p class="font-display text-xl font-extrabold">@Money.Format(Yearly)</p></div>
+            <dl class="mt-6 grid grid-cols-3 gap-3 border-t border-line pt-4">
+                <div>
+                    <dt class="text-xs text-muted">Per year</dt>
+                    <dd class="mt-1 text-sm font-semibold text-body tabular-nums">@Money.Format(totals.YearlyPhp)</dd>
+                </div>
+                <div>
+                    <dt class="text-xs text-muted">Paying for</dt>
+                    <dd class="mt-1 text-sm font-semibold text-body">@PayingCount @(PayingCount == 1 ? "plan" : "plans")</dd>
+                </div>
+                <div class="min-w-0">
+                    <dt class="text-xs text-muted">Next charge</dt>
+                    <dd class="mt-1 truncate text-sm font-semibold text-body">
+                        @if (next is null) { <span>None due</span> }
+                        else { <span title="@next.Name">@next.Name</span> <span class="block text-xs font-normal text-muted">@Money.When(next.DaysUntilCharge)</span> }
+                    </dd>
+                </div>
+            </dl>
+
+            @if (TrialMonthly > 0)
+            {
+                <p class="notice-warning mt-4 text-xs">Free trials will add <strong class="font-semibold">@Money.Format(TrialMonthly)/month</strong> when they convert, unless you cancel.</p>
+            }
+            @if (totals.Unconverted.Count > 0)
+            {
+                <p class="field-hint">Not included (no exchange rate): @string.Join(", ", totals.Unconverted.Select(u => Money.Format(u.Value, u.Key) + "/month"))</p>
+            }
+        </section>
+
+        <section class="card p-5 md:p-6" aria-labelledby="cat-title">
+            <div class="flex items-baseline justify-between gap-3">
+                <h2 id="cat-title" class="text-h3 text-body">Spending by category</h2>
+                <span class="text-xs text-muted">per month</span>
+            </div>
+            @if (categories.Count == 0)
+            {
+                <p class="mt-3 text-sm text-muted">Nothing is being charged yet. Trials show up here once they convert to paid.</p>
+            }
+            else
+            {
+                <ul class="mt-4 space-y-4">
+                    @foreach (var c in categories)
+                    {
+                        <li>
+                            <div class="flex items-baseline justify-between gap-3 text-sm">
+                                <span class="min-w-0 truncate text-body">@c.Category <span class="text-xs text-muted">· @c.Count</span></span>
+                                <span class="shrink-0 tabular-nums"><span class="font-semibold text-body">@Money.Format(c.DisplayPhp)</span> <span class="ml-1 inline-block w-9 text-right text-xs text-muted">@c.Percent%</span></span>
+                            </div>
+                            <div class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-tint" aria-hidden="true">
+                                <div class="h-full rounded-full bg-action transition-[width] duration-500 ease-smooth" style="width:@Width(c)"></div>
+                            </div>
+                        </li>
+                    }
+                </ul>
+                <p class="mt-4 flex justify-between border-t border-line pt-3 text-sm"><span class="text-muted">Total</span><span class="font-semibold text-body tabular-nums">@Money.Format(totals.MonthlyPhp)</span></p>
+            }
+        </section>
     </div>
 
     <div class="mt-3"><PayPeriodPlanner /></div>
 
-    <h2 class="mb-2 mt-6 text-lg font-extrabold text-body">Where it comes from</h2>
-    <div class="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1" role="tablist" aria-label="Filter by payment method">
-        <button role="tab" aria-selected="@(filter == "All")" class="@Chip("All")" @onclick='() => filter = "All"'>All (@Active.Count())</button>
-        @foreach (var p in Options.Payments)
-        {
-            var spend = Active.Where(s => s.PaymentMethod == p && s.CountsInTotals).Sum(Money.MonthlyPhp);
-            <button role="tab" aria-selected="@(filter == p)" class="@Chip(p)" @onclick="() => filter = p">@p · @Money.Format(spend)</button>
-        }
-    </div>
+    <div class="mt-8 grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+        <section aria-labelledby="upcoming-title">
+            <h2 id="upcoming-title" class="mb-3 text-h2 text-body">Upcoming renewals</h2>
+            <UpcomingRenewals Days="30" Take="5" />
+        </section>
 
-    <h2 class="mb-2 mt-6 text-lg font-extrabold text-body">Upcoming renewals</h2>
-    <UpcomingRenewals Days="30" Take="5" />
+        <section aria-labelledby="subs-title">
+            <h2 id="subs-title" class="mb-3 text-h2 text-body">Your subscriptions</h2>
+            @* Toggle buttons in a labelled group: each says whether it is on (aria-pressed); the result count is announced. *@
+            <div class="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-wrap md:px-0" role="group" aria-label="Filter by payment method">
+                <button type="button" aria-pressed="@(filter == "All" ? "true" : "false")" class="@Chip("All")" @onclick='() => filter = "All"'>All · @Active.Count()</button>
+                @foreach (var p in Options.Payments)
+                {
+                    var method = p;
+                    var spend = Active.Where(s => s.PaymentMethod == method && s.CountsInTotals).Sum(Money.MonthlyPhp);
+                    <button type="button" aria-pressed="@(filter == method ? "true" : "false")" class="@Chip(method)" @onclick="() => filter = method">@method · @Money.Format(spend)</button>
+                }
+            </div>
+            <p class="sr-only" role="status" aria-live="polite">Showing @Filtered.Count() @(filter == "All" ? "subscriptions" : $"paid with {filter}")</p>
 
-    <h2 class="mb-2 mt-6 text-lg font-extrabold text-body">Your subscriptions</h2>
-    <div class="space-y-3">
-        @foreach (var s in Filtered) { <SubscriptionCard Sub="s" /> }
-        @if (!Filtered.Any()) { <p class="card text-sm text-muted">No active subscriptions paid with @filter.</p> }
+            <div class="mt-3 space-y-3">
+                @foreach (var s in Filtered) { <SubscriptionCard Sub="s" /> }
+                @if (!Filtered.Any()) { <p class="card text-sm text-muted">No active subscriptions paid with @filter.</p> }
+            </div>
+        </section>
     </div>
 }
 
@@ -74,11 +137,19 @@ else
 
     IEnumerable<Subscription> Active => Subs.Items.Where(s => s.IsActive);
     IEnumerable<Subscription> Filtered => Active.Where(s => filter == "All" || s.PaymentMethod == filter).OrderBy(s => s.TrialLapsed).ThenBy(s => s.NextCharge);
-    // Converted trials count as paid; lapsed trials (ended, no auto-renew) count nowhere. Rule: Services/TrialConversion.cs
-    decimal Monthly => Active.Where(s => s.CountsInTotals).Sum(Money.MonthlyPhp);
-    decimal Yearly => Monthly * 12m;
-    decimal TrialMonthly => Active.Where(s => s.IsFreeTrial && s.AutoRenew).Sum(Money.MonthlyPhp);
 
-    string Chip(string key) => "whitespace-nowrap rounded-full px-3.5 py-2 text-xs font-semibold ring-1 " +
-        (filter == key ? "bg-action text-onaction ring-action" : "bg-surface text-body ring-line");
+    // What counts: active, not archived, and paying today (converted trials yes; running or lapsed trials no).
+    // The rule lives in Services/TrialConversion.cs; the maths in Services/Finance.cs.
+    IEnumerable<Subscription> Paying => Active.Where(s => s.CountsInTotals);
+    int PayingCount => Paying.Count();
+    static BillingLine Line(Subscription s) => new(s.Amount, s.BillingCycle, s.Currency);
+    FinanceTotals Totals => Finance.Total(Paying.Select(Line));
+    IReadOnlyList<CategorySpend> Categories => Finance.ByCategory(Paying.Select(s => (s.Category, Line(s))));
+    decimal TrialMonthly => Active.Where(s => s.IsFreeTrial && s.AutoRenew).Sum(Money.MonthlyPhp);
+    Subscription? NextCharge => Active.Where(s => s.ExpectsCharge && s.DaysUntilCharge >= 0).OrderBy(s => s.NextCharge).FirstOrDefault();
+
+    static string Width(CategorySpend c) => (c.Percent == 0 ? "2" : c.Percent.ToString()) + "%";
+
+    string Chip(string key) => "whitespace-nowrap rounded-full px-3.5 py-2 text-xs font-semibold ring-1 transition-colors " +
+        (filter == key ? "bg-action text-onaction ring-action" : "bg-surface text-body ring-line hover:bg-tint");
 }
