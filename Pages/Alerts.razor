@@ -32,8 +32,9 @@
 @code {
     string permission = "default";
 
-    int weekCount => Subs.Items.Count(s => s.IsActive && s.DaysUntilCharge <= 7);
-    decimal weekTotal => Subs.Items.Where(s => s.IsActive && s.DaysUntilCharge <= 7).Sum(s => Money.ToPhp(s.Amount, s.Currency));
+    IEnumerable<Subscription> ThisWeek => Subs.Items.Where(s => s.ExpectsCharge && s.DaysUntilCharge is >= 0 and <= 7);
+    int weekCount => ThisWeek.Count();
+    decimal weekTotal => ThisWeek.Sum(s => Money.ToPhp(s.Amount, s.Currency));
 
     protected override async Task OnInitializedAsync()
     {

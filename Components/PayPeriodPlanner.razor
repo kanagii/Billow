@@ -124,14 +124,15 @@ else
     /// Currencies with no rate are left out (they can't be added to a peso total).
     /// </summary>
     IEnumerable<ScheduledBill> Bills => Subs.Items
-        .Where(s => s.IsActive && s.AutoRenew && Finance.CanConvert(s.Currency))
+        .Where(s => s.ExpectsCharge && s.AutoRenew && Finance.CanConvert(s.Currency))
         .Select(s => new ScheduledBill(
             s.Name,
-            s.BillingAnchor ?? s.NextBillingDate,
+            s.RecurrenceAnchor,
             s.BillingCycle,
             Finance.ToPhp(s.Amount, s.Currency)!.Value,
             s.PaymentMethod,
-            s.IsFreeTrial ? s.TrialEndDate : null));
+            // Running and converted trials both recur from the trial end; flag the conversion charge for either.
+            s.IsTrialRecord ? s.TrialEndDate : null));
 
     IReadOnlyList<PayPeriod> Plan => PayPeriods.Plan(Bills, PaydaySettings.Days, DateTime.Today, count: 2);
 

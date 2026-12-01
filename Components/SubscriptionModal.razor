@@ -32,7 +32,7 @@
                 <section class="space-y-3">
                     <h3 class="text-sm font-bold text-muted">Billing</h3>
                     <div class="grid grid-cols-3 gap-3">
-                        <div><label for="a">@(m.IsFreeTrial ? "Price after trial" : "Amount")</label><input id="a" type="number" step="0.01" min="0" inputmode="decimal" @bind="m.Amount" aria-invalid="@(errors.ContainsKey("amount"))" /></div>
+                        <div><label for="a">@(m.IsTrialRecord ? "Price after trial" : "Amount")</label><input id="a" type="number" step="0.01" min="0" inputmode="decimal" @bind="m.Amount" aria-invalid="@(errors.ContainsKey("amount"))" /></div>
                         <div><label for="cu">Currency</label><select id="cu" @bind="m.Currency">@foreach (var o in Options.Currencies) { <option>@o</option> }</select></div>
                         <div><label for="b">Billed</label><select id="b" @bind="m.BillingCycle">@foreach (var o in Options.Cycles) { <option>@o</option> }</select></div>
                     </div>
@@ -45,12 +45,12 @@
                     <div>
                         <span class="mb-1 block text-xs font-semibold text-body">Billing phase</span>
                         <div class="grid grid-cols-2 gap-2" role="group" aria-label="Billing phase">
-                            <button type="button" class="@Seg(!m.IsFreeTrial)" aria-pressed="@(!m.IsFreeTrial)" @onclick='() => SetPhase("Paid")'>Paid</button>
-                            <button type="button" class="@Seg(m.IsFreeTrial)" aria-pressed="@m.IsFreeTrial" @onclick='() => SetPhase("Trial")'>Free trial</button>
+                            <button type="button" class="@Seg(!m.IsTrialRecord)" aria-pressed="@(!m.IsTrialRecord)" @onclick='() => SetPhase("Paid")'>Paid</button>
+                            <button type="button" class="@Seg(m.IsTrialRecord)" aria-pressed="@m.IsTrialRecord" @onclick='() => SetPhase("Trial")'>Free trial</button>
                         </div>
                     </div>
 
-                    @if (m.IsFreeTrial)
+                    @if (m.IsTrialRecord)
                     {
                         <div>
                             <label for="te">Trial ends (first paid charge)</label>
@@ -74,7 +74,7 @@
                         <span>
                             <span class="block text-sm font-semibold text-body">Renews automatically</span>
                             <span class="block text-xs font-normal text-muted">
-                                @(m.AutoRenew ? (m.IsFreeTrial ? "You'll be charged when the trial ends unless you cancel." : "You'll be charged each cycle.")
+                                @(m.AutoRenew ? (m.IsTrialRecord ? "You'll be charged when the trial ends unless you cancel." : "You'll be charged each cycle.")
                                               : "Turning this off doesn't end access today. You usually keep it until the paid period runs out.")
                             </span>
                         </span>
@@ -138,9 +138,16 @@
             BillingAnchor = existing.BillingAnchor, PaymentMethod = existing.PaymentMethod, UsageStatus = existing.UsageStatus,
             CancelUrl = existing.CancelUrl, CancelGuide = existing.CancelGuide, Status = existing.Status
         };
-        if (existing is { IsFreeTrial: false }) m.NextBillingDate = existing.NextCharge; // show the rolled-forward date
+        if (existing is { TrialConverted: true })
+        {
+            // The trial ended and renewed: edit it as the paid plan it now is, recurring from the trial end date.
+            m.BillingPhase = "Paid";
+            m.BillingAnchor = existing.TrialEndDate!.Value.Date;
+            m.TrialEndDate = null;
+        }
+        if (existing is not null && !m.IsTrialRecord) m.NextBillingDate = existing.NextCharge; // show the rolled-forward date
         trialEnd = m.TrialEndDate ?? DateTime.Today.AddDays(7);
-        originalDue = (m.IsFreeTrial ? trialEnd : m.NextBillingDate).Date;
+        originalDue = (m.IsTrialRecord ? trialEnd : m.NextBillingDate).Date;
         errors.Clear(); saveError = null; busy = false; open = true;
         InvokeAsync(StateHasChanged);
     }
@@ -169,7 +176,7 @@
         if (string.IsNullOrWhiteSpace(m.Name)) errors["name"] = "Enter the service name.";
         if (m.Amount < 0) errors["amount"] = "Amount can't be negative.";
         if (m.Amount > 99_999_999m) errors["amount"] = "That amount is too large.";
-        if (m.IsFreeTrial && trialEnd == default) errors["trial"] = "Choose when the trial ends.";
+        if (m.IsTrialRecord && trialEnd == default) errors["trial"] = "Choose when the trial ends.";
         if (!string.IsNullOrWhiteSpace(m.CancelUrl) &&
             !(Uri.TryCreate(m.CancelUrl.Trim(), UriKind.Absolute, out var u) && (u.Scheme == Uri.UriSchemeHttp || u.Scheme == Uri.UriSchemeHttps)))
             errors["url"] = "Use a full link starting with https://";
@@ -185,10 +192,10 @@
         m.Name = m.Name.Trim();
         m.CancelUrl = string.IsNullOrWhiteSpace(m.CancelUrl) ? null : m.CancelUrl.Trim();
         m.CancelGuide = string.IsNullOrWhiteSpace(m.CancelGuide) ? null : m.CancelGuide.Trim();
-        m.TrialEndDate = m.IsFreeTrial ? trialEnd.Date : null;
+        m.TrialEndDate = m.IsTrialRecord ? trialEnd.Date : null;
 
         // Re-anchor the billing schedule only when the user changed the date (keeps month-end days like the 31st intact).
-        var due = (m.IsFreeTrial ? trialEnd : m.NextBillingDate).Date;
+        var due = (m.IsTrialRecord ? trialEnd : m.NextBillingDate).Date;
         if (m.Id == Guid.Empty || due != originalDue) m.BillingAnchor = due;
 
         busy = true;
@@ -198,7 +205,11 @@
             Toasts.Show($"{m.Name} saved.", "ok", 3000);
             open = false;
         }
-        catch (Exception ex) { saveError = "Couldn't save: " + ex.Message; }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[data] save failed: {ex.GetType().Name}: {ex.Message}");   // raw detail: browser console only
+            saveError = ActionMessages.SaveFailed(ex);
+        }
         busy = false;
     }
 }

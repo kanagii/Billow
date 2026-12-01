@@ -18,8 +18,8 @@ Requirements: .NET 8 SDK and Node.js 18+ (Node is only used to compile Tailwind)
 # put your keys in wwwroot/appsettings.json (or: SUPABASE_URL=... SUPABASE_ANON_KEY=... bash scripts/write-appsettings.sh)
 dotnet run          # first build runs `npm install` and compiles Tailwind
 ```
-Open the printed URL, register, then press **Load demo data** to see sample subscriptions
-(Netflix, Spotify, ChatGPT, iCloud, GCash Mobile Plan, and a free trial with 2 days left).
+Open the printed URL and register. A new account opens the setup screen, where you tick the services you pay for
+(Netflix, Spotify, ChatGPT Plus, iCloud+ and more) and enter each price and date. You can also skip it and add subscriptions by hand.
 
 Tailwind live-watch while editing: `npm run watch:css` in a second terminal.
 
@@ -47,15 +47,18 @@ In Supabase **Authentication > URL Configuration**, set **Site URL** to your liv
 ## Project map
 | Path | Purpose |
 |---|---|
-| `schema.sql` | Table, constraints, indexes, RLS policies |
+| `schema.sql` | Table, constraints, indexes, RLS policies, `delete_my_account()` |
+| `migrations/` | Upgrades for databases created with an older `schema.sql` (002 billing model, 003 account deletion) |
+| `tests/Billow.Tests` | xUnit tests for money, recurrence, trial conversion, payday planner and messages (`dotnet test tests/Billow.Tests`) |
 | `Models/Subscription.cs` | Supabase model + monthly normalisation + next-charge logic |
-| `Services/` | `SubscriptionService` (CRUD, demo seed), auth state provider, session persistence, `GuideCatalog`, `Money` |
-| `Pages/` | Login, Register, Dashboard, Subscriptions, Alerts, Savings |
+| `Services/` | `SubscriptionService` (CRUD and card actions), `TrialConversion` (trial state and next charge), `ActionMessages` (friendly errors), `Finance`, `BillingSchedule`, `PayPeriods`, auth state provider, session persistence, `GuideCatalog`, `Money` |
+| `Pages/` | Login, Register, Welcome (first-time setup), Dashboard, Subscriptions, Alerts, Savings, Settings |
 | `Components/` | `PayPeriodPlanner`, `SubscriptionModal`, `TrialAlerts`, `CancellationGuides`, `UpcomingRenewals`, `SubscriptionCard`, `ToastHost` |
 | `Layout/MainLayout.razor` | Mobile shell + bottom nav; fires trial toasts/notifications on app open |
 
 ## Notes
-- Totals exclude free trials and paused/cancelled items; the dashboard separately shows what trials will add if not cancelled.
+- Totals exclude running free trials and paused/ended items; the dashboard separately shows what auto-renewing trials will add if not cancelled.
+- When a trial's end date passes it converts automatically: with auto-renew on it counts as paid from that date (next charge one cycle later, in totals, alerts and the payday planner); with auto-renew off it shows as "Trial over" and is left out of totals. A trial ending today is still a trial. The stored row is updated to Paid the next time you edit it.
 - Weekly = amount x 52 / 12 per month. Non-PHP amounts convert with the static rates in `Services/Money.cs` (edit them).
 - Browser notifications fire when the app is opened (no server push), at most once per trial per day.
 - **Payday planner** (Dashboard): set your paydays in Settings (for example the 15th and the last day) and Billow splits bills by pay period: what's still due before your next payday, how much to keep in each wallet (GCash, Maya, card), the share of your pay it takes (if you enter take-home pay), and a warning when one period carries 65% or more of upcoming bills. Paydays are saved in the browser, so no database change is needed. Logic: `Services/PayPeriods.cs`, tests: `tests/Billow.Tests/PayPeriodsTests.cs`.

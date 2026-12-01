@@ -1,7 +1,7 @@
 @inherits SubPageBase
 
 @{
-    var list = Subs.Items.Where(s => s.IsActive && s.DaysUntilCharge <= Days).OrderBy(s => s.NextCharge).Take(Take).ToList();
+    var list = Subs.Items.Where(s => s.HasUpcomingDate && s.DaysUntilCharge <= Days).OrderBy(s => s.NextCharge).Take(Take).ToList();
 }
 @if (list.Count == 0)
 {

@@ -11,7 +11,7 @@
 else if (Subs.Error is not null)
 {
     <div class="alert-danger text-sm" role="alert">
-        Couldn't load data: @Subs.Error<br />Check your Supabase URL/key in appsettings.json and that schema.sql has been run.
+        @Subs.Error
         <button class="btn-ghost btn-sm mt-3" @onclick="Subs.LoadAsync">Retry</button>
     </div>
 }
@@ -33,7 +33,7 @@ else
     <section class="mt-3 rounded-3xl bg-gradient-to-br from-action/25 to-primary bg-primary p-5 text-white ring-1 ring-line" aria-label="Spending summary">
         <p class="text-sm text-white/70">You spend</p>
         <p class="font-display text-5xl font-extrabold tracking-tight">@Money.Format(Monthly) <span class="text-lg font-semibold text-white/70">/ month</span></p>
-        <p class="mt-1 text-sm text-white/80">That's <strong class="text-white">@Money.Format(Yearly)</strong> a year across @Active.Count(s => !s.IsFreeTrial) subscriptions.</p>
+        <p class="mt-1 text-sm text-white/80">That's <strong class="text-white">@Money.Format(Yearly)</strong> a year across @Active.Count(s => s.CountsInTotals) subscriptions.</p>
         @if (TrialMonthly > 0)
         {
             <p class="mt-3 rounded-xl bg-warning/15 px-3 py-2 text-xs font-semibold text-white ring-1 ring-warning/50">
@@ -54,7 +54,7 @@ else
         <button role="tab" aria-selected="@(filter == "All")" class="@Chip("All")" @onclick='() => filter = "All"'>All (@Active.Count())</button>
         @foreach (var p in Options.Payments)
         {
-            var spend = Active.Where(s => s.PaymentMethod == p && !s.IsFreeTrial).Sum(Money.MonthlyPhp);
+            var spend = Active.Where(s => s.PaymentMethod == p && s.CountsInTotals).Sum(Money.MonthlyPhp);
             <button role="tab" aria-selected="@(filter == p)" class="@Chip(p)" @onclick="() => filter = p">@p · @Money.Format(spend)</button>
         }
     </div>
@@ -73,10 +73,11 @@ else
     string filter = "All";
 
     IEnumerable<Subscription> Active => Subs.Items.Where(s => s.IsActive);
-    IEnumerable<Subscription> Filtered => Active.Where(s => filter == "All" || s.PaymentMethod == filter).OrderBy(s => s.NextCharge);
-    decimal Monthly => Active.Where(s => !s.IsFreeTrial).Sum(Money.MonthlyPhp);
+    IEnumerable<Subscription> Filtered => Active.Where(s => filter == "All" || s.PaymentMethod == filter).OrderBy(s => s.TrialLapsed).ThenBy(s => s.NextCharge);
+    // Converted trials count as paid; lapsed trials (ended, no auto-renew) count nowhere. Rule: Services/TrialConversion.cs
+    decimal Monthly => Active.Where(s => s.CountsInTotals).Sum(Money.MonthlyPhp);
     decimal Yearly => Monthly * 12m;
-    decimal TrialMonthly => Active.Where(s => s.IsFreeTrial).Sum(Money.MonthlyPhp);
+    decimal TrialMonthly => Active.Where(s => s.IsFreeTrial && s.AutoRenew).Sum(Money.MonthlyPhp);
 
     string Chip(string key) => "whitespace-nowrap rounded-full px-3.5 py-2 text-xs font-semibold ring-1 " +
         (filter == key ? "bg-action text-onaction ring-action" : "bg-surface text-body ring-line");

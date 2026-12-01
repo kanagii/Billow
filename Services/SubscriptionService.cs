@@ -3,8 +3,10 @@ using static Postgrest.Constants;
 
 namespace Billow.Services;
 
-public class SubscriptionService(Supabase.Client client)
+public class SubscriptionService(Supabase.Client client, ToastService toasts)
 {
+    readonly HashSet<Guid> pending = new();
+
     /// <summary>Non-archived subscriptions (any status). Archived ones are in <see cref="Archived"/>.</summary>
     public List<Subscription> Items { get; private set; } = new();
     public List<Subscription> Archived { get; private set; } = new();
@@ -25,14 +27,19 @@ public class SubscriptionService(Supabase.Client client)
             Archived = res.Models.Where(x => x.IsArchived).OrderByDescending(x => x.ArchivedAt).ToList();
             Error = null;
         }
-        catch (Exception ex) { Error = ex.Message; }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[data] load failed: {ex.GetType().Name}: {ex.Message}");   // raw detail: browser console only
+            Error = ActionMessages.LoadFailed(ex);
+        }
         Loading = false; Changed?.Invoke();
     }
 
     static void Normalize(Subscription s)
     {
-        if (s.IsFreeTrial && s.TrialEndDate is { } t) s.NextBillingDate = t;
-        if (!s.IsFreeTrial) s.TrialEndDate = null;
+        // Stored phase, not today's computed state: a trial that already converted is still a Trial row until edited.
+        if (s.IsTrialRecord && s.TrialEndDate is { } t) s.NextBillingDate = t;
+        if (!s.IsTrialRecord) s.TrialEndDate = null;
         s.BillingAnchor ??= s.NextBillingDate;
     }
 
@@ -65,32 +72,66 @@ public class SubscriptionService(Supabase.Client client)
         await LoadAsync();
     }
 
-    public async Task SetStatusAsync(Subscription s, string status)
+    /// <summary>True while an action on this subscription is being saved. Buttons use it to block repeat clicks.</summary>
+    public bool IsPending(Subscription s) => pending.Contains(s.Id);
+
+    /// <summary>
+    /// Runs one card/alert action. The change is sent on a copy and applied to the shown object only after Supabase
+    /// confirms it, so a failed request never leaves the screen showing something that wasn't saved. Never throws:
+    /// failures become a friendly toast with a Retry button. Returns true when the change was saved.
+    /// </summary>
+    public async Task<bool> PerformAsync(Subscription s, SubAction action)
     {
-        s.Status = status;
-        await client.From<Subscription>().Update(s);
-        await LoadAsync();
+        if (client.Auth.CurrentUser is null)
+        {
+            toasts.Show("You're signed out. Sign in again to make changes.", "warn", 6000);
+            return false;
+        }
+        if (!pending.Add(s.Id)) { toasts.Show(ActionMessages.Busy(s.Name), "info", 2500); return false; }
+        Changed?.Invoke();
+        try
+        {
+            switch (action)
+            {
+                case SubAction.Delete:
+                    await client.From<Subscription>().Where(x => x.Id == s.Id).Delete();
+                    Items.Remove(s); Archived.Remove(s);
+                    break;
+                default:
+                    var draft = s.Copy();
+                    Apply(draft, action);
+                    await client.From<Subscription>().Update(draft);
+                    Apply(s, action);   // saved: now it's safe to show
+                    break;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[data] {action} failed for {s.Id}: {ex.GetType().Name}: {ex.Message}");
+            toasts.Show(ActionMessages.Failure(action, s.Name, ex), "danger", 10000, "Retry", () => PerformAsync(s, action));
+            return false;
+        }
+        finally
+        {
+            pending.Remove(s.Id);
+            Changed?.Invoke();
+        }
+
+        toasts.Show(ActionMessages.Success(action, s.Name), "ok", 3000);
+        await LoadAsync();   // refresh ordering and archive lists; a failed refresh keeps the saved local state
+        return true;
     }
 
-    /// <summary>Soft delete: hides the subscription everywhere but keeps the record so it can be restored.</summary>
-    public async Task ArchiveAsync(Subscription s)
+    static void Apply(Subscription s, SubAction action)
     {
-        s.ArchivedAt = DateTime.UtcNow;
-        await client.From<Subscription>().Update(s);
-        await LoadAsync();
-    }
-
-    public async Task RestoreAsync(Subscription s)
-    {
-        s.ArchivedAt = null;
-        await client.From<Subscription>().Update(s);
-        await LoadAsync();
-    }
-
-    /// <summary>Permanent removal. Only offered from the Archived view.</summary>
-    public async Task DeleteAsync(Subscription s)
-    {
-        await client.From<Subscription>().Where(x => x.Id == s.Id).Delete();
-        await LoadAsync();
+        switch (action)
+        {
+            case SubAction.Pause: s.Status = "Paused"; break;
+            case SubAction.Resume:
+            case SubAction.Reactivate: s.Status = "Active"; break;
+            case SubAction.End: s.Status = "Ended"; break;
+            case SubAction.Archive: s.ArchivedAt = DateTime.UtcNow; break;   // soft delete, restorable
+            case SubAction.Restore: s.ArchivedAt = null; break;
+        }
     }
 }

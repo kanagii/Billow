@@ -64,6 +64,7 @@
         foreach (var t in Subs.Items.Where(s => s.TrialUrgent).OrderBy(s => s.DaysUntilCharge))
         {
             var d = t.DaysUntilCharge;
+            // TrialUrgent only matches running, auto-renewing trials, so d is 0..3 here (expired trials have converted).
             var msg = d <= 0 ? $"{t.Name} trial ends TODAY. You'll be charged {Money.Format(t.Amount, t.Currency)}."
                     : d == 1 ? $"{t.Name} trial ends tomorrow. Cancel now to avoid {Money.Format(t.Amount, t.Currency)}."
                     : $"{t.Name} trial ends in {d} days ({Money.Format(t.Amount, t.Currency)} after).";

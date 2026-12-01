@@ -3,6 +3,7 @@
 
 @{
     var approx = Money.ApproxPhp(Sub.Amount, Sub.Currency);
+    var busy = Subs.IsPending(Sub);
 }
 <article class="@($"card {(Sub.TrialUrgent ? "!ring-2 !ring-danger" : "")} {(Sub.Status == "Ended" || Archived ? "opacity-75" : "")}")">
     <div class="flex items-start justify-between gap-3">
@@ -12,6 +13,7 @@
                 <span class="@Money.PaymentBadge(Sub.PaymentMethod)">@Sub.PaymentMethod</span>
                 <span class="chip-neutral">@Sub.Category</span>
                 @if (Sub.IsFreeTrial) { <span class="@(Sub.TrialUrgent ? "chip-danger" : "chip-warning")">Free trial</span> }
+                @if (Sub.TrialLapsed) { <span class="chip-neutral">Trial over</span> }
                 @if (Sub.Status != "Active") { <span class="chip-neutral">@Sub.Status</span> }
                 @if (Sub.Status == "Active" && !Sub.AutoRenew) { <span class="chip-neutral">Won't auto-renew</span> }
                 @if (Sub.UsageStatus != "Regular") { <span class="@(Sub.UsageStatus == "Unused" ? "chip-danger" : "chip-warning")">@Sub.UsageStatus</span> }
@@ -29,12 +31,18 @@
             @if (Sub.IsFreeTrial)
             {
                 @(Sub.AutoRenew ? "Trial converts to paid " : "Trial ends ")@Money.When(Sub.DaysUntilCharge)
+                @(" · " + Sub.NextCharge.ToString("MMM d, yyyy"))
+            }
+            else if (Sub.TrialLapsed)
+            {
+                @("Trial ended " + Sub.TrialEndDate!.Value.ToString("MMM d, yyyy") + " without renewing · no charges expected")
             }
             else
             {
                 @(Sub.AutoRenew ? "Expected charge " : "Renewal due ")@Money.When(Sub.DaysUntilCharge)
+                @(" · " + Sub.NextCharge.ToString("MMM d, yyyy"))
+                @if (Sub.TrialConverted) { @(" · paid since trial ended " + Sub.TrialEndDate!.Value.ToString("MMM d")) }
             }
-            · @Sub.NextCharge.ToString("MMM d, yyyy")
         </p>
     }
     else if (Archived && Sub.ArchivedAt is { } at)
@@ -44,21 +52,21 @@
 
     @if (ShowActions)
     {
-        <div class="mt-3 flex flex-wrap gap-2">
+        <div class="mt-3 flex flex-wrap gap-2" aria-busy="@(busy ? "true" : "false")">
             @if (Archived)
             {
-                <button class="btn-ghost btn-sm" @onclick="() => Subs.RestoreAsync(Sub)">Restore</button>
-                <button class="btn-danger btn-sm" @onclick="DeleteForever">Delete permanently</button>
+                <button class="btn-ghost btn-sm" disabled="@busy" @onclick="() => Run(SubAction.Restore)">Restore</button>
+                <button class="btn-danger btn-sm" disabled="@busy" @onclick="DeleteForever">Delete permanently</button>
             }
             else
             {
-                <button class="btn-ghost btn-sm" @onclick="() => Subs.OpenEditor(Sub)">Edit</button>
-                @if (Sub.Status == "Active") { <button class="btn-ghost btn-sm" @onclick='() => Subs.SetStatusAsync(Sub, "Paused")'>Pause</button> }
-                @if (Sub.Status == "Paused") { <button class="btn-ghost btn-sm" @onclick='() => Subs.SetStatusAsync(Sub, "Active")'>Resume</button> }
-                @if (Sub.Status == "Ended") { <button class="btn-ghost btn-sm" @onclick='() => Subs.SetStatusAsync(Sub, "Active")'>Reactivate</button> }
-                @if (Sub.Status != "Ended") { <button class="btn-ghost btn-sm" @onclick='() => Subs.SetStatusAsync(Sub, "Ended")'>Mark ended</button> }
+                <button class="btn-ghost btn-sm" disabled="@busy" @onclick="() => Subs.OpenEditor(Sub)">Edit</button>
+                @if (Sub.Status == "Active") { <button class="btn-ghost btn-sm" disabled="@busy" @onclick="() => Run(SubAction.Pause)">Pause</button> }
+                @if (Sub.Status == "Paused") { <button class="btn-ghost btn-sm" disabled="@busy" @onclick="() => Run(SubAction.Resume)">Resume</button> }
+                @if (Sub.Status == "Ended") { <button class="btn-ghost btn-sm" disabled="@busy" @onclick="() => Run(SubAction.Reactivate)">Reactivate</button> }
+                @if (Sub.Status != "Ended") { <button class="btn-ghost btn-sm" disabled="@busy" @onclick="() => Run(SubAction.End)">Mark ended</button> }
                 <a class="btn-ghost btn-sm" href="savings">Cancel guide</a>
-                <button class="btn-ghost btn-sm" @onclick="() => Subs.ArchiveAsync(Sub)">Archive</button>
+                <button class="btn-ghost btn-sm" disabled="@busy" @onclick="() => Run(SubAction.Archive)">Archive</button>
             }
         </div>
     }
@@ -72,6 +80,11 @@
 
     async Task DeleteForever()
     {
-        if (await JS.InvokeAsync<bool>("billow.confirm", $"Permanently delete {Sub.Name}? This can't be undone.")) await Subs.DeleteAsync(Sub);
+        bool ok;
+        try { ok = await JS.InvokeAsync<bool>("billow.confirm", $"Permanently delete {Sub.Name}? This can't be undone."); }
+        catch { ok = false; }
+        if (ok) await Run(SubAction.Delete);
     }
+
+    Task Run(SubAction action) => Subs.PerformAsync(Sub, action);
 }

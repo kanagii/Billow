@@ -2,7 +2,8 @@
 @inject IJSRuntime JS
 
 @{
-    var trials = Subs.Items.Where(s => s.IsActive && s.IsFreeTrial && (!UrgentOnly || s.DaysUntilCharge <= 3))
+    // IsFreeTrial is false once the end date has passed, so expired trials never show a countdown here.
+    var trials = Subs.Items.Where(s => s.IsActive && s.IsFreeTrial && (!UrgentOnly || s.TrialUrgent))
                            .OrderBy(s => s.DaysUntilCharge).ToList();
 }
 
@@ -16,22 +17,30 @@ else
         @foreach (var t in trials)
         {
             var d = t.DaysUntilCharge;
-            var (box, head) = d <= 1 ? ("bg-danger/15 ring-2 ring-danger", "Urgent") : d <= 3 ? ("bg-warning/15 ring-2 ring-warning", "Ending soon") : ("bg-info/10 ring-1 ring-info/40", "Trial running");
+            var (box, head) = !t.AutoRenew ? ("bg-surface ring-1 ring-line", "Trial running, won't renew") : d <= 1 ? ("bg-danger/15 ring-2 ring-danger", "Urgent") : d <= 3 ? ("bg-warning/15 ring-2 ring-warning", "Ending soon") : ("bg-info/10 ring-1 ring-info/40", "Trial running");
             <div class="@($"rounded-2xl p-4 {box}")" role="alert">
                 <div class="flex items-start justify-between gap-3">
                     <div>
                         <p class="text-xs font-bold text-muted">@head</p>
                         <h3 class="text-lg font-extrabold">@t.Name</h3>
                         <p class="mt-0.5 text-sm">
-                            @(d <= 0 ? "Converts to paid today." : d == 1 ? "Converts to paid tomorrow." : $"Converts to paid in {d} days.")
-                            You'll be charged <strong>@Money.Format(t.Amount, t.Currency)</strong> via @t.PaymentMethod.
+                            @if (t.AutoRenew)
+                            {
+                                @(d <= 0 ? "Converts to paid today. " : d == 1 ? "Converts to paid tomorrow. " : $"Converts to paid in {d} days. ")
+                                <span>You'll be charged <strong>@Money.Format(t.Amount, t.Currency)</strong> via @t.PaymentMethod.</span>
+                            }
+                            else
+                            {
+                                @(d <= 0 ? "Ends today. " : d == 1 ? "Ends tomorrow. " : $"Ends in {d} days. ")
+                                <span>Auto-renew is off, so you won't be charged.</span>
+                            }
                         </p>
                     </div>
                     <p class="font-display text-4xl font-extrabold leading-none">@Math.Max(d, 0)<span class="block text-xs font-semibold">@(d == 1 ? "day" : "days")</span></p>
                 </div>
                 <div class="mt-3 flex flex-wrap gap-2">
                     <a class="btn-ghost btn-sm" href="savings">How to cancel</a>
-                    <button class="btn-ghost btn-sm" @onclick='() => Subs.SetStatusAsync(t, "Ended")'>I cancelled it</button>
+                    <button class="btn-ghost btn-sm" disabled="@Subs.IsPending(t)" @onclick="() => Subs.PerformAsync(t, SubAction.End)">I cancelled it</button>
                 </div>
             </div>
         }
