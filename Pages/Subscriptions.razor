@@ -4,13 +4,18 @@
 
 <PageTitle>Subscriptions · Billow</PageTitle>
 
-<div class="flex items-center justify-between gap-3">
-    <h1 class="text-2xl font-extrabold text-body">Subscriptions</h1>
-    <div class="inline-flex rounded-xl bg-surface p-1 ring-1 ring-line" role="tablist" aria-label="View">
-        <button role="tab" aria-selected="@(!showArchived)" class="@Tab(!showArchived)" @onclick="() => showArchived = false">Current</button>
-        <button role="tab" aria-selected="@showArchived" class="@Tab(showArchived)" @onclick="() => showArchived = true">Archived (@Subs.Archived.Count)</button>
+<header class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+    <div class="min-w-0">
+        <h1 class="text-h1 text-body">Subscriptions</h1>
+        <p class="mt-1 text-sm text-muted">@Subs.Items.Count(s => s.IsActive) active · @Subs.Items.Count tracked</p>
     </div>
-</div>
+    <div class="grid grid-cols-2 gap-1 rounded-control bg-surface p-1 ring-1 ring-line sm:w-64" role="tablist" aria-label="View">
+        <button role="tab" aria-selected="@(!showArchived ? "true" : "false")" class="@Segment(!showArchived)" @onclick="() => showArchived = false">Current</button>
+        <button role="tab" aria-selected="@(showArchived ? "true" : "false")" class="@Segment(showArchived)" @onclick="() => showArchived = true">
+            Archived <span class="ml-1 rounded-full bg-canvas px-1.5 text-2xs tabular-nums text-muted ring-1 ring-line">@Subs.Archived.Count</span>
+        </button>
+    </div>
+</header>
 
 @if (Subs.Loading && !Subs.Items.Any() && !Subs.Archived.Any())
 {
@@ -18,58 +23,94 @@
 }
 else if (showArchived)
 {
-    <p class="mt-3 text-sm text-muted">Archived subscriptions are hidden from your totals and alerts. Restore one to bring it back.</p>
-    <div class="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-        @foreach (var s in Subs.Archived) { <SubscriptionCard Sub="s" ShowActions="true" Archived="true" /> }
-    </div>
-    @if (!Subs.Archived.Any()) { <p class="card mt-4 text-center text-sm text-muted">Nothing archived.</p> }
+    <p class="mt-4 text-sm text-muted">Archived subscriptions are hidden from your totals and alerts. Restore one to bring it back.</p>
+    @if (Subs.Archived.Any())
+    {
+        <div class="mt-4 grid grid-cols-[minmax(0,1fr)] gap-3 md:grid-cols-2 xl:grid-cols-3">
+            @foreach (var s in Subs.Archived) { <SubscriptionCard Sub="s" ShowActions="true" Archived="true" /> }
+        </div>
+    }
+    else
+    {
+        <div class="card mt-4 px-6 py-10 text-center">
+            <p class="text-sm font-semibold text-body">Nothing archived</p>
+            <p class="mt-1 text-sm text-muted">Subscriptions you archive will wait here until you restore or delete them.</p>
+        </div>
+    }
 }
 else
 {
-    <div class="mt-4 grid gap-3 md:grid-cols-4">
-        <div class="md:col-span-2">
-            <label for="q" class="sr-only">Search</label>
-            <input id="q" type="search" placeholder="Search by name" @bind="search" @bind:event="oninput" />
+    @* Filters: search on its own row, then two compact selects, then two segmented controls. Everything wraps; nothing scrolls sideways. *@
+    <section class="mt-5 space-y-2" aria-label="Filters">
+        <div class="grid grid-cols-2 gap-2 md:grid-cols-4">
+            <div class="relative col-span-2">
+                <label for="q" class="sr-only">Search by name</label>
+                <svg class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+                <input id="q" type="search" class="h-10 !pl-9" placeholder="Search by name" @bind="search" @bind:event="oninput" />
+            </div>
+            <div class="min-w-0">
+                <label for="pm" class="sr-only">Payment method</label>
+                <select id="pm" class="h-10 truncate !py-0" @bind="payment">
+                    <option value="">All payments</option>
+                    @foreach (var o in Options.Payments) { <option value="@o">@o</option> }
+                </select>
+            </div>
+            <div class="min-w-0">
+                <label for="so" class="sr-only">Sort by</label>
+                <select id="so" class="h-10 truncate !py-0" @bind="sort">
+                    <option value="next">Next charge</option>
+                    <option value="name">Name A–Z</option>
+                    <option value="cost">Highest cost</option>
+                    <option value="recent">Recently added</option>
+                </select>
+            </div>
         </div>
-        <div><label for="pm" class="sr-only">Payment method</label>
-            <select id="pm" @bind="payment">
-                <option value="">All payment methods</option>
-                @foreach (var o in Options.Payments) { <option value="@o">@o</option> }
-            </select></div>
-        <div><label for="so" class="sr-only">Sort by</label>
-            <select id="so" @bind="sort">
-                <option value="next">Sort: next charge</option>
-                <option value="name">Sort: name A to Z</option>
-                <option value="cost">Sort: highest monthly cost</option>
-                <option value="recent">Sort: recently added</option>
-            </select></div>
+        <div class="grid gap-2 sm:grid-cols-[minmax(0,4fr)_minmax(0,3fr)]">
+            <div class="grid grid-cols-4 gap-1 rounded-control bg-surface p-1 ring-1 ring-line" role="group" aria-label="Status">
+                @foreach (var st in new[] { "All", "Active", "Paused", "Ended" })
+                {
+                    <button type="button" aria-pressed="@(status == st ? "true" : "false")" class="@Segment(status == st)" @onclick="() => status = st">@st</button>
+                }
+            </div>
+            <div class="grid grid-cols-3 gap-1 rounded-control bg-surface p-1 ring-1 ring-line" role="group" aria-label="Billing phase">
+                @foreach (var ph in new[] { "Any phase", "Trial", "Paid" })
+                {
+                    <button type="button" aria-pressed="@(phase == ph ? "true" : "false")" class="@Segment(phase == ph)" @onclick="() => phase = ph">@ph</button>
+                }
+            </div>
+        </div>
+    </section>
+
+    <div class="mt-4 flex min-h-6 items-center justify-between gap-3">
+        <p class="text-xs text-muted" role="status">@Items.Count of @Subs.Items.Count subscriptions</p>
+        @if (Filtered) { <button type="button" class="link text-xs" @onclick="ClearFilters">Clear filters</button> }
     </div>
 
-    <div class="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:px-0">
-        @foreach (var st in new[] { "All", "Active", "Paused", "Ended" })
-        {
-            <button class="@Chip(status == st)" @onclick="() => status = st">@st</button>
-        }
-        <span class="mx-1 w-px shrink-0 bg-line" aria-hidden="true"></span>
-        @foreach (var ph in new[] { "Any phase", "Trial", "Paid" })
-        {
-            <button class="@Chip(phase == ph)" @onclick="() => phase = ph">@ph</button>
-        }
-    </div>
-
-    <p class="mt-3 text-xs text-muted">@Items.Count of @Subs.Items.Count subscriptions</p>
-
-    <div class="mt-2 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-        @foreach (var s in Items) { <SubscriptionCard Sub="s" ShowActions="true" /> }
-    </div>
-
-    @if (!Items.Any())
+    @if (Items.Any())
     {
-        <div class="card mt-2 text-center text-sm text-muted">
-            @if (Subs.Items.Any()) { <span>No subscriptions match these filters.</span> }
-            else { <span>No subscriptions yet.</span> }
-            <button class="btn-primary btn-sm ml-2" @onclick="() => Subs.OpenEditor()">Add subscription</button>
-            @if (!Subs.Items.Any()) { <a class="btn-ghost btn-sm ml-1" href="welcome">Choose from popular services</a> }
+        <div class="mt-2 grid grid-cols-[minmax(0,1fr)] gap-3 md:grid-cols-2 xl:grid-cols-3">
+            @foreach (var s in Items) { <SubscriptionCard Sub="s" ShowActions="true" /> }
+        </div>
+    }
+    else
+    {
+        <div class="card mt-2 flex flex-col items-center px-6 py-10 text-center">
+            <span class="grid h-12 w-12 place-items-center rounded-full bg-tint text-brand ring-1 ring-line" aria-hidden="true"><NavIcon Name="subscriptions" /></span>
+            @if (Subs.Items.Any())
+            {
+                <h2 class="mt-4 text-h3 text-body">Nothing matches</h2>
+                <p class="mt-1 max-w-xs text-sm text-muted">Try another search or clear the filters to see all your subscriptions.</p>
+                <button type="button" class="btn-secondary mt-5 w-full sm:w-auto" @onclick="ClearFilters">Clear filters</button>
+            }
+            else
+            {
+                <h2 class="mt-4 text-h3 text-body">No subscriptions yet</h2>
+                <p class="mt-1 max-w-xs text-sm text-muted">Add the services you pay for and Billow will keep track of every renewal.</p>
+                <div class="mt-5 flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+                    <button type="button" class="btn-primary" @onclick="() => Subs.OpenEditor()">Add subscription</button>
+                    <a class="btn-secondary" href="welcome">Choose from popular services</a>
+                </div>
+            }
         </div>
     }
 }
@@ -99,7 +140,10 @@ else
         }
     }
 
-    static string Chip(bool on) => "whitespace-nowrap rounded-full px-3.5 py-2 text-xs font-semibold ring-1 " +
-        (on ? "bg-action text-onaction ring-action" : "bg-surface text-body ring-line");
-    static string Tab(bool on) => "rounded-lg px-3 py-1.5 text-xs font-semibold " + (on ? "bg-tint text-brand" : "text-muted");
+    bool Filtered => search != "" || payment != "" || status != "All" || phase != "Any phase";
+    void ClearFilters() { search = ""; payment = ""; status = "All"; phase = "Any phase"; }
+
+    // One segment of a segmented control. Text may shrink but never overflows its cell.
+    static string Segment(bool on) => "flex min-w-0 items-center justify-center truncate rounded-[7px] px-1.5 py-2 text-xs font-semibold transition-colors " +
+        (on ? "bg-tint text-brand shadow-e1 ring-1 ring-line-strong" : "text-muted hover:text-body");
 }
