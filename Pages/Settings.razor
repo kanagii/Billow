@@ -13,7 +13,7 @@
         <h2 class="text-base font-bold text-body">Account</h2>
         <p class="mt-1 text-sm text-muted">Signed in as</p>
         <p class="break-all text-sm font-semibold text-body">@Email</p>
-        <button class="btn-ghost btn-sm mt-3" @onclick="SignOut">Sign out</button>
+        <SignOutButton Class="btn-secondary btn-sm mt-3" />
     </section>
 
     <section class="card">
@@ -131,12 +131,6 @@
     }
 
     async Task ResetRate() { rate = Finance.DefaultUsdPhpRate; await SaveRate(); }
-
-    async Task SignOut()
-    {
-        try { await Client.Auth.SignOut(); } catch { }
-        Nav.NavigateTo("login", forceLoad: true);   // full reload so nothing from this account stays in memory
-    }
 
     void CancelDelete() { confirming = false; typed = ""; deleteError = null; }
 

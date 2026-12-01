@@ -14,8 +14,8 @@
             <div class="mx-auto flex w-full max-w-[440px] items-center justify-between px-4 py-3 md:max-w-[1200px] md:px-6 lg:justify-end lg:py-4">
                 <a href="" class="font-display text-xl font-extrabold tracking-tight text-brand lg:hidden">Billow</a>
                 <div class="flex items-center gap-2">
-                    <a href="settings" class="btn-ghost btn-sm lg:hidden" aria-label="Settings"><NavIcon Name="settings" Class="h-4 w-4" /></a>
                     <button class="btn-primary btn-sm" @onclick="() => Subs.OpenEditor()" aria-label="Add subscription">+ Add</button>
+                    <AccountMenu />
                 </div>
             </div>
         </header>

@@ -1,0 +1,22 @@
+@* The one sign-out action, used in the sidebar, the mobile account menu and Settings. *@
+@inject Supabase.Client Client
+@inject NavigationManager Nav
+
+<button type="button" class="@Class" disabled="@busy" @onclick="SignOut">
+    @if (busy) { <span class="spinner" aria-hidden="true"></span> }
+    else if (ShowIcon) { <NavIcon Name="signout" Class="h-4 w-4 shrink-0" /> }
+    <span>@(busy ? "Signing out…" : "Sign out")</span>
+</button>
+
+@code {
+    [Parameter] public string Class { get; set; } = "btn-secondary btn-sm";
+    [Parameter] public bool ShowIcon { get; set; } = true;
+    bool busy;
+
+    async Task SignOut()
+    {
+        busy = true;
+        try { await Client.Auth.SignOut(); } catch { }   // the local session is cleared either way
+        Nav.NavigateTo("login", forceLoad: true);         // full reload so nothing from this account stays in memory
+    }
+}

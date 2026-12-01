@@ -1,0 +1,39 @@
+@* Phone and tablet (below lg): account button in the header that opens Settings and Sign out. Desktop uses the sidebar. *@
+@implements IDisposable
+@inject Supabase.Client Client
+@inject NavigationManager Nav
+
+<div class="relative lg:hidden" @onkeydown="OnKey">
+    <button type="button" class="relative z-50 grid h-9 w-9 place-items-center rounded-full bg-tint text-sm font-semibold text-body ring-1 ring-line transition-colors hover:ring-line-strong"
+            aria-haspopup="true" aria-expanded="@(open ? "true" : "false")" aria-controls="account-menu" aria-label="Account: @Email"
+            @onclick="() => open = !open">@Initial</button>
+
+    @if (open)
+    {
+        @* Invisible backdrop: a tap anywhere outside closes the menu. The header's backdrop-blur makes it the containing
+           block for fixed children, so size by the viewport (the header sits at the viewport's top-left below lg). *@
+        <div class="fixed left-0 top-0 z-40 h-dvh w-screen" aria-hidden="true" @onclick="() => open = false"></div>
+        <div id="account-menu" class="enter absolute right-0 top-11 z-50 w-64 rounded-card bg-surface p-2 shadow-e3 ring-1 ring-line">
+            <div class="px-3 pb-2 pt-1.5">
+                <p class="text-xs text-muted">Signed in as</p>
+                <p class="truncate text-sm font-semibold text-body" title="@Email">@Email</p>
+            </div>
+            <div class="border-t border-line pt-2">
+                <a href="settings" class="flex items-center gap-3 rounded-control px-3 py-2.5 text-sm font-semibold text-body hover:bg-tint"
+                   @onclick="() => open = false"><NavIcon Name="settings" Class="h-4 w-4" />Settings</a>
+                <SignOutButton Class="flex w-full items-center gap-3 rounded-control px-3 py-2.5 text-left text-sm font-semibold text-body hover:bg-tint disabled:opacity-60" />
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    bool open;
+    string Email => Client.Auth.CurrentUser?.Email ?? "";
+    string Initial => string.IsNullOrEmpty(Email) ? "?" : Email[..1].ToUpperInvariant();
+
+    protected override void OnInitialized() => Nav.LocationChanged += OnNavigated;
+    void OnNavigated(object? s, LocationChangedEventArgs e) { if (open) { open = false; InvokeAsync(StateHasChanged); } }
+    void OnKey(KeyboardEventArgs e) { if (e.Key == "Escape") open = false; }
+    public void Dispose() => Nav.LocationChanged -= OnNavigated;
+}

@@ -1,3 +1,4 @@
+@inject Supabase.Client Client
 @* Desktop navigation (lg and up). Hidden on smaller screens, where BottomNav is used. *@
 <aside class="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-line bg-surface px-4 py-6 lg:flex">
     <a href="" class="px-3 font-display text-2xl font-extrabold tracking-tight text-brand">Billow</a>
@@ -9,9 +10,12 @@
     </nav>
     <nav class="mt-auto border-t border-line pt-3" aria-label="Account">
         <NavItem Href="settings" Label="Settings" Icon="settings" />
+        <SignOutButton Class="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-body transition hover:bg-tint/60 disabled:opacity-60 [&>svg]:h-5 [&>svg]:w-5" />
+        <p class="truncate px-3 pt-2 text-xs text-muted" title="@Email">Signed in as @Email</p>
     </nav>
 </aside>
 
 @code {
     [Parameter] public int UrgentAlerts { get; set; }
+    string Email => Client.Auth.CurrentUser?.Email ?? "";
 }
