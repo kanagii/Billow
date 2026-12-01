@@ -27,19 +27,16 @@ Tailwind live-watch while editing: `npm run watch:css` in a second terminal.
 
 The anon key is designed to be public in a browser app; **RLS in schema.sql is what protects data**. Never ship the `service_role` key.
 
-### Azure Static Web Apps (recommended; uses `.github/workflows/azure-static-web-apps.yml`)
-1. Push this folder to a GitHub repo.
-2. In Azure Portal create a **Static Web App**, choose "Other"/custom build, and copy its deployment token.
-3. In GitHub: **Settings > Secrets and variables > Actions** add `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `AZURE_STATIC_WEB_APPS_API_TOKEN`.
-4. Push to `main`. `wwwroot/staticwebapp.config.json` provides the SPA fallback.
-
 ### Vercel
-1. Import the repo. Vercel reads `vercel.json` (build: `scripts/vercel-build.sh`, output: `publish/wwwroot`).
-2. Add env vars `SUPABASE_URL` and `SUPABASE_ANON_KEY`, then deploy. (Needs Node for Tailwind; Vercel has it. The script installs .NET itself.)
+1. In Vercel, **Add New > Project** and import the GitHub repo. Leave Framework Preset as **Other**: `vercel.json` sets everything
+   (install: `npm install`, build: `scripts/vercel-build.sh`, output: `publish/wwwroot`, and the SPA fallback so `/login`,
+   `/reset-password` and other routes load on refresh).
+2. Deploy. The build script installs the .NET 8 SDK itself (Vercel only has Node), so the first build takes a few minutes.
+3. The Supabase URL and publishable key come from the committed `wwwroot/appsettings.json`. To point a deployment at a
+   different Supabase project, set `SUPABASE_URL` and `SUPABASE_ANON_KEY` under **Settings > Environment Variables**; the
+   build script then writes them into `appsettings.json`.
 
-### Netlify
-1. New site from Git; `netlify.toml` sets the build command and publish dir. `_redirects` gives the SPA fallback.
-2. Add the same two env vars under Site settings > Environment variables.
+Every push to `main` redeploys; other branches get preview URLs.
 
 ### After deploying: Supabase Auth settings
 Billow sends password-reset links back to whatever address it is running on (`<app address>/reset-password`), so nothing is
@@ -47,8 +44,8 @@ hard-coded. Supabase only accepts those addresses if they are allow-listed. In *
 
 | Setting | Value |
 |---|---|
-| **Site URL** | Your live address, e.g. `https://your-app.azurestaticapps.net` (used by sign-up confirmation emails, and as the fallback for reset links) |
-| **Redirect URLs** | `https://your-app.azurestaticapps.net/reset-password` and your local one, e.g. `http://localhost:5000/reset-password` (use the port `dotnet run` prints; add `https://localhost:<port>/reset-password` too if you use HTTPS locally) |
+| **Site URL** | Your live address, e.g. `https://billow.vercel.app` (used by sign-up confirmation emails, and as the fallback for reset links) |
+| **Redirect URLs** | `https://billow.vercel.app/reset-password` and your local one, e.g. `http://localhost:5000/reset-password` (use the port `dotnet run` prints; add `https://localhost:<port>/reset-password` too if you use HTTPS locally) |
 
 Then check **Authentication > Emails > Reset Password**: the template must keep the `{{ .ConfirmationURL }}` link
 (the default does). Default rules: one link per email per 60 seconds; links expire after 1 hour (**Authentication > Providers > Email > Email OTP Expiration**). The built-in
