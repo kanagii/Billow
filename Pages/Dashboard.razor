@@ -113,7 +113,7 @@ else
         <section aria-labelledby="subs-title">
             <h2 id="subs-title" class="mb-3 text-h2 text-body">Your subscriptions</h2>
             @* Toggle buttons in a labelled group: each says whether it is on (aria-pressed); the result count is announced. *@
-            <div class="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-wrap md:px-0" role="group" aria-label="Filter by payment method">
+            <div class="flex flex-wrap gap-2" role="group" aria-label="Filter by payment method">
                 <button type="button" aria-pressed="@(filter == "All" ? "true" : "false")" class="@Chip("All")" @onclick='() => filter = "All"'>All · @Active.Count()</button>
                 @foreach (var p in Options.Payments)
                 {
