@@ -38,6 +38,7 @@
     {
         Subs.Changed += OnChanged;
         await FxSettings.LoadAsync(JS);   // saved USD/PHP rate (defaults to 58)
+        await PaydaySettings.LoadAsync(JS);   // paydays for the Dashboard's pay-period planner (empty until set)
         await Subs.LoadAsync();
         if (await MaybeStartOnboarding()) return;
         await RunTrialAlerts();

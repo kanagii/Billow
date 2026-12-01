@@ -11,5 +11,5 @@ public abstract class SubPageBase : ComponentBase, IDisposable
 
     protected override void OnInitialized() => Subs.Changed += OnChanged;
     void OnChanged() => InvokeAsync(StateHasChanged);
-    public void Dispose() => Subs.Changed -= OnChanged;
+    public virtual void Dispose() => Subs.Changed -= OnChanged;
 }

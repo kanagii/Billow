@@ -51,11 +51,12 @@ In Supabase **Authentication > URL Configuration**, set **Site URL** to your liv
 | `Models/Subscription.cs` | Supabase model + monthly normalisation + next-charge logic |
 | `Services/` | `SubscriptionService` (CRUD, demo seed), auth state provider, session persistence, `GuideCatalog`, `Money` |
 | `Pages/` | Login, Register, Dashboard, Subscriptions, Alerts, Savings |
-| `Components/` | `SubscriptionModal`, `TrialAlerts`, `CancellationGuides`, `UpcomingRenewals`, `SubscriptionCard`, `ToastHost` |
+| `Components/` | `PayPeriodPlanner`, `SubscriptionModal`, `TrialAlerts`, `CancellationGuides`, `UpcomingRenewals`, `SubscriptionCard`, `ToastHost` |
 | `Layout/MainLayout.razor` | Mobile shell + bottom nav; fires trial toasts/notifications on app open |
 
 ## Notes
 - Totals exclude free trials and paused/cancelled items; the dashboard separately shows what trials will add if not cancelled.
 - Weekly = amount x 52 / 12 per month. Non-PHP amounts convert with the static rates in `Services/Money.cs` (edit them).
 - Browser notifications fire when the app is opened (no server push), at most once per trial per day.
+- **Payday planner** (Dashboard): set your paydays in Settings (for example the 15th and the last day) and Billow splits bills by pay period: what's still due before your next payday, how much to keep in each wallet (GCash, Maya, card), the share of your pay it takes (if you enter take-home pay), and a warning when one period carries 65% or more of upcoming bills. Paydays are saved in the browser, so no database change is needed. Logic: `Services/PayPeriods.cs`, tests: `tests/Billow.Tests/PayPeriodsTests.cs`.
 - Cancellation steps are best-effort guidance and may drift as services change their menus.

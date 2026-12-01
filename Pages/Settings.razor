@@ -29,6 +29,35 @@
         </div>
     </section>
 
+    <section id="paydays" class="card" aria-labelledby="paydays-title">
+        <h2 id="paydays-title" class="text-base font-bold text-body">Paydays</h2>
+        <p class="mt-1 text-sm text-muted">The Dashboard splits your bills by pay period so you know how much each paycheck has to cover. Stays on this device.</p>
+        <div class="mt-3 grid grid-cols-2 gap-3">
+            <div>
+                <label for="payday1">First payday</label>
+                <select id="payday1" @bind="payday1">
+                    <option value="0">Not set</option>
+                    @for (var d = 1; d <= 31; d++) { var day = d; <option value="@day">@PaydaySettings.Label(day)</option> }
+                </select>
+            </div>
+            <div>
+                <label for="payday2">Second payday <span class="font-normal text-muted">(optional)</span></label>
+                <select id="payday2" @bind="payday2">
+                    <option value="0">None</option>
+                    @for (var d = 1; d <= 31; d++) { var day = d; <option value="@day">@PaydaySettings.Label(day)</option> }
+                </select>
+            </div>
+        </div>
+        <label for="pay" class="mt-3">Take-home pay per payday (₱) <span class="font-normal text-muted">(optional)</span></label>
+        <input id="pay" type="number" step="0.01" min="0" inputmode="decimal" @bind="payAmount" placeholder="e.g. 15000" />
+        <p class="mt-1 text-xs text-muted">Paid twice a month? Pick the 15th and the last day. "Last day" also covers short months.</p>
+        @if (paydayError is not null) { <p class="mt-1 text-xs font-semibold text-body" role="alert"><span class="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-danger"></span>@paydayError</p> }
+        <div class="mt-3 flex gap-2">
+            <button class="btn-primary btn-sm" @onclick="SavePaydays">Save paydays</button>
+            @if (PaydaySettings.IsSet) { <button class="btn-ghost btn-sm" @onclick="ClearPaydays">Turn off</button> }
+        </div>
+    </section>
+
     <section class="card">
         <h2 class="text-base font-bold text-body">Add subscriptions faster</h2>
         <p class="mt-1 text-sm text-muted">Tick the popular services you use and fill in the price and date for each.</p>
@@ -63,6 +92,9 @@
 
 @code {
     decimal rate = Finance.UsdPhpRate;
+    int payday1 = PaydaySettings.Days.ElementAtOrDefault(0), payday2 = PaydaySettings.Days.ElementAtOrDefault(1);
+    decimal? payAmount = PaydaySettings.PayAmount;
+    string? paydayError;
     string? rateError, deleteError;
     bool confirming, busy;
     string typed = "";
@@ -78,6 +110,24 @@
         await FxSettings.SaveAsync(JS, rate);
         Toasts.Show($"Rate saved: US$1 = {Money.Format(rate)}.", "ok", 3000);
         StateHasChanged();
+    }
+
+    async Task SavePaydays()
+    {
+        paydayError = null;
+        if (payday1 == 0 && payday2 == 0) { paydayError = "Pick at least one payday."; return; }
+        if (payAmount is < 0m) { paydayError = "Pay can't be negative."; return; }
+        await PaydaySettings.SaveAsync(JS, new[] { payday1, payday2 }, payAmount);
+        var days = PaydaySettings.Days;
+        payday1 = days.ElementAtOrDefault(0); payday2 = days.ElementAtOrDefault(1);
+        Toasts.Show($"Paydays saved: {string.Join(" and ", days.Select(PaydaySettings.Label))} of the month.", "ok", 3000);
+    }
+
+    async Task ClearPaydays()
+    {
+        await PaydaySettings.SaveAsync(JS, Array.Empty<int>(), null);
+        payday1 = payday2 = 0; payAmount = null; paydayError = null;
+        Toasts.Show("Payday planner turned off.", "ok", 3000);
     }
 
     async Task ResetRate() { rate = Finance.DefaultUsdPhpRate; await SaveRate(); }
@@ -106,7 +156,7 @@
         // The account is gone. Clear the local session and per-user flags, then show the login screen.
         var uid = Client.Auth.CurrentUser?.Id;
         try { await Client.Auth.SignOut(); } catch { }
-        foreach (var key in new[] { "billow.session", "subtrack.session", "billow.usdphp", uid is null ? "" : Onboarding.Key(uid) }.Where(k => k != ""))
+        foreach (var key in new[] { "billow.session", "subtrack.session", "billow.usdphp", "billow.paydays", "billow.payamount", uid is null ? "" : Onboarding.Key(uid) }.Where(k => k != ""))
             try { await JS.InvokeVoidAsync("localStorage.removeItem", key); } catch { }
         Nav.NavigateTo("login?deleted=1", forceLoad: true);
     }

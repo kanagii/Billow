@@ -1,0 +1,147 @@
+@inherits SubPageBase
+
+@*
+    Payday planner: splits upcoming bills by pay period (payday to payday) so the user sees how much each paycheck
+    has to cover, which wallet needs topping up, and whether one period is carrying most of the month's bills.
+*@
+
+@if (!PaydaySettings.IsSet)
+{
+    <section class="card" aria-labelledby="payday-setup-title">
+        <h2 id="payday-setup-title" class="text-base font-bold text-body">Plan bills around your payday</h2>
+        <p class="mt-1 text-sm text-muted">Tell Billow when you get paid and it will show how much of each paycheck your subscriptions take, and which ones hit before your next payday.</p>
+        <a class="btn-primary btn-sm mt-3" href="settings#paydays">Set my paydays</a>
+    </section>
+}
+else
+{
+    var plan = Plan;
+    var current = plan[0];
+    var next = plan[1];
+    var daysLeft = (current.NextPayday - DateTime.Today).Days;
+
+    <section class="card" aria-labelledby="payday-title">
+        <div class="flex items-start justify-between gap-3">
+            <div>
+                <h2 id="payday-title" class="text-base font-bold text-body">This pay period</h2>
+                <p class="text-xs text-muted">@Range(current) · next payday @current.NextPayday.ToString("ddd, MMM d") (@Money.When(daysLeft))</p>
+            </div>
+            <a class="shrink-0 text-xs font-semibold text-brand" href="settings#paydays">Edit paydays</a>
+        </div>
+
+        <p class="mt-3 font-display text-3xl font-extrabold text-body">@Money.Format(current.StillDue)</p>
+        <p class="text-sm text-muted">
+            still due before payday@(current.Total > current.StillDue ? $" ({Money.Format(current.Total - current.StillDue)} already paid this period)" : "")
+        </p>
+
+        @if (PaydaySettings.PayAmount is { } pay)
+        {
+            var left = current.Leftover(pay)!.Value;
+            var share = pay > 0 ? current.Total / pay : 0m;
+            <div class="mt-3" aria-label="Share of your pay">
+                <div class="h-2 w-full overflow-hidden rounded-full bg-tint">
+                    <div class="h-full rounded-full @(share > 0.2m ? "bg-warning" : "bg-action")" style="width:@(Math.Min(100m, Math.Round(share * 100m)).ToString(System.Globalization.CultureInfo.InvariantCulture))%"></div>
+                </div>
+                <p class="mt-1 text-xs text-muted">Subscriptions take <strong class="text-body">@Math.Round(share * 100m)%</strong> of this @Money.Format(pay) paycheck. @Money.Format(left) left for everything else.</p>
+            </div>
+        }
+
+        @if (PayPeriods.IsHeavy(current, plan))
+        {
+            <p class="mt-3 rounded-xl bg-warning/15 px-3 py-2 text-xs font-semibold text-body ring-1 ring-warning/50" role="status">
+                Heavy period: @Share(current, plan)% of your next two periods' bills land in this one. Consider moving a billing date to after @current.NextPayday.ToString("MMM d").
+            </p>
+        }
+        else if (PayPeriods.IsHeavy(next, plan))
+        {
+            <p class="mt-3 rounded-xl bg-warning/15 px-3 py-2 text-xs font-semibold text-body ring-1 ring-warning/50" role="status">
+                Heads up: your next pay period (@Range(next)) carries @Share(next, plan)% of upcoming bills. Set some money aside from this paycheck.
+            </p>
+        }
+
+        @if (current.ByMethod.Count > 0)
+        {
+            <p class="mb-1 mt-4 text-xs font-semibold text-muted">Have this ready before @current.NextPayday.ToString("MMM d")</p>
+            <div class="flex flex-wrap gap-2">
+                @foreach (var (method, amount) in current.ByMethod)
+                {
+                    <span class="@Money.PaymentBadge(method)">@method · @Money.Format(amount)</span>
+                }
+            </div>
+        }
+
+        @if (current.Charges.Count == 0)
+        {
+            <p class="mt-4 text-sm text-muted">No subscription bills this pay period.</p>
+        }
+        else
+        {
+            <ul class="mt-4 divide-y divide-line">
+                @foreach (var c in current.Charges)
+                {
+                    <li class="flex items-center justify-between gap-3 py-2 @(c.AlreadyPaid ? "opacity-50" : "")">
+                        <div class="min-w-0">
+                            <p class="truncate text-sm font-semibold text-body">
+                                @c.Name
+                                @if (c.IsTrialConversion) { <span class="chip-warning ml-1">Trial ends</span> }
+                                @if (c.AlreadyPaid) { <span class="chip-neutral ml-1">Paid</span> }
+                            </p>
+                            <p class="text-xs text-muted">@c.Date.ToString("ddd, MMM d") · @c.PaymentMethod</p>
+                        </div>
+                        <p class="shrink-0 text-sm font-bold text-body">@Money.Format(c.AmountPhp)</p>
+                    </li>
+                }
+            </ul>
+        }
+
+        <div class="mt-4 flex items-center justify-between rounded-xl bg-tint px-3 py-2">
+            <div>
+                <p class="text-xs font-semibold text-body">Next period</p>
+                <p class="text-xs text-muted">@Range(next) · @next.Charges.Count @(next.Charges.Count == 1 ? "bill" : "bills")</p>
+            </div>
+            <p class="text-sm font-bold text-body">@Money.Format(next.Total)</p>
+        </div>
+    </section>
+}
+
+@code {
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        PaydaySettings.Changed += Redraw;
+    }
+
+    void Redraw() => InvokeAsync(StateHasChanged);
+
+    public override void Dispose()
+    {
+        PaydaySettings.Changed -= Redraw;
+        base.Dispose();
+    }
+
+    /// <summary>
+    /// Active subscriptions that will actually charge, as bills in PHP. Auto-renew off means no further charge.
+    /// Currencies with no rate are left out (they can't be added to a peso total).
+    /// </summary>
+    IEnumerable<ScheduledBill> Bills => Subs.Items
+        .Where(s => s.IsActive && s.AutoRenew && Finance.CanConvert(s.Currency))
+        .Select(s => new ScheduledBill(
+            s.Name,
+            s.BillingAnchor ?? s.NextBillingDate,
+            s.BillingCycle,
+            Finance.ToPhp(s.Amount, s.Currency)!.Value,
+            s.PaymentMethod,
+            s.IsFreeTrial ? s.TrialEndDate : null));
+
+    IReadOnlyList<PayPeriod> Plan => PayPeriods.Plan(Bills, PaydaySettings.Days, DateTime.Today, count: 2);
+
+    static string Range(PayPeriod p) => p.Start.Month == p.End.Month
+        ? $"{p.Start:MMM d}–{p.End:%d}"
+        : $"{p.Start:MMM d} – {p.End:MMM d}";
+
+    static decimal Share(PayPeriod p, IReadOnlyList<PayPeriod> all)
+    {
+        var sum = all.Sum(x => x.Total);
+        return sum > 0 ? Math.Round(p.Total / sum * 100m) : 0m;
+    }
+}

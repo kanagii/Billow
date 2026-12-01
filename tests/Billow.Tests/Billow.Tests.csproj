@@ -17,5 +17,6 @@
     <Compile Include="../../Services/AuthMessages.cs" />
     <Compile Include="../../Services/OnboardingRow.cs" />
     <Compile Include="../../Services/ServiceCatalog.cs" />
+    <Compile Include="../../Services/PayPeriods.cs" />
   </ItemGroup>
 </Project>
